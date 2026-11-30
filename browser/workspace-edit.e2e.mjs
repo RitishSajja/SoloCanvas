@@ -51,6 +51,7 @@ test('removing one placement keeps the shared component on other boards', async 
  await renameSelectedComponent(page, 'Shared');
  page.once('dialog', dialog => dialog.accept('Other board'));
  await page.getByRole('button', { name: 'New board' }).click();
+ await page.getByRole('button', { name: 'Reuse component', exact: true }).click();
  await page.getByLabel('Existing component').selectOption({ label: 'Shared' });
  await page.getByRole('button', { name: 'Place component' }).click();
  await page.locator('.react-flow__node').first().click();
@@ -59,6 +60,7 @@ test('removing one placement keeps the shared component on other boards', async 
  await page.getByLabel('Current board').selectOption({ label: 'My board' });
  await expect(page.locator('.react-flow__node').filter({ hasText: 'Shared' })).toBeVisible();
  await page.getByLabel('Current board').selectOption({ label: 'Other board' });
+ await page.getByRole('button', { name: 'Reuse component', exact: true }).click();
  await page.getByRole('button', { name: 'Place component' }).click();
  page.once('dialog', dialog => dialog.accept());
  await page.getByRole('button', { name: 'Save workspace' }).click();

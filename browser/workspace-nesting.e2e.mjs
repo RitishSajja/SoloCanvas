@@ -74,6 +74,7 @@ test('openable placements create independent nested boards with persistent notes
   await renameSelectedComponent(page, 'API');
   await page.getByLabel('Component shape').selectOption('diamond');
   await page.getByRole('button', { name: 'Board tools', exact: true }).click();
+  await page.getByRole('button', { name: 'Reuse component', exact: true }).click();
   await page.getByLabel('Existing component').selectOption({ label: 'API' });
   await page.getByRole('button', { name: 'Place component' }).click();
   await page.getByRole('button', { name: 'Close board tools' }).click();

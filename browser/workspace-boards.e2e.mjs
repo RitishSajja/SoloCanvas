@@ -10,6 +10,7 @@ test('renaming and deleting boards preserves shared cards and requires an explic
   await renameSelectedComponent(page, 'Shared API');
   page.once('dialog', dialog => dialog.accept('Second board'));
   await page.getByRole('button', { name: 'New board' }).click();
+  await page.getByRole('button', { name: 'Reuse component', exact: true }).click();
   await page.getByLabel('Existing component').selectOption({ label: 'Shared API' });
   await page.getByRole('button', { name: 'Place component' }).click();
   page.once('dialog', dialog => dialog.accept());
@@ -46,7 +47,9 @@ test('renaming and deleting boards preserves shared cards and requires an explic
   await page.reload();
   await openWorkspaceBoard(page);
   await expect(page.getByRole('option', { name: 'Architecture' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Reuse component', exact: true }).click();
   await expect(page.getByRole('option', { name: 'Shared API' })).toHaveCount(1);
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(page.locator('.react-flow__node').filter({ hasText: 'Shared API' })).toBeVisible();
 });
 

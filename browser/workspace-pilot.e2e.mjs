@@ -15,9 +15,17 @@ test('workspace preview creates boards and shares card names without deleting th
  await expect(page.locator('.react-flow__node').filter({ hasText: 'API' })).toBeVisible();
  page.once('dialog', dialog => dialog.accept('Second board'));
  await page.getByRole('button', { name: 'New board' }).click();
- await page.getByRole('button', { name: 'Board tools', exact: true }).click();
+ const tools = page.getByRole('button', { name: 'Board tools', exact: true });
+ await expect(tools).toHaveAttribute('aria-expanded', 'false');
+ const reuse = page.getByRole('button', { name: 'Reuse component', exact: true });
+ await reuse.click();
+ await page.getByLabel('Existing component').press('Escape');
+ await expect(reuse).toBeFocused();
+ await reuse.click();
  await page.getByLabel('Existing component').selectOption({ label: 'API' });
  await page.getByRole('button', { name: 'Place component' }).click();
+ await expect(reuse).toBeFocused();
+ await expect(tools).toHaveAttribute('aria-expanded', 'false');
  await page.locator('.react-flow__node').filter({ hasText: 'API' }).click();
  await renameSelectedComponent(page, 'Gateway');
  await page.getByLabel('Current board').selectOption({ label: 'My board' });

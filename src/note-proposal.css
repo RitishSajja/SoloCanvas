@@ -1,0 +1,27 @@
+.note-proposal-dialog {
+  box-sizing: border-box;
+  width: min(34rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+  padding: clamp(1rem, 4vw, 1.5rem);
+  border: 1px solid #cad3e1;
+  border-radius: 14px;
+  color: #26344b;
+  background: white;
+  box-shadow: 0 20px 64px #24354d33;
+}
+
+.note-proposal-dialog::backdrop { background: #17253a75; }
+.note-proposal-dialog > h2 { margin: 0 0 1rem; }
+dialog.note-proposal-dialog > label { display: grid; gap: .35rem; margin: .8rem 0; font-weight: 600; }
+.note-proposal-dialog textarea,
+.note-proposal-dialog input[type="file"] { box-sizing: border-box; width: 100%; min-width: 0; }
+.note-proposal-dialog textarea { padding: .6rem; resize: vertical; font-family: monospace; }
+.note-proposal-dialog [role="alert"] { color: #96391e; }
+.note-proposal-preview { margin: 1rem 0; padding: .85rem; background: #f3f6fb; border-radius: 8px; }
+.note-proposal-preview h3 { margin: 0 0 .6rem; }
+.note-proposal-preview dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .35rem .8rem; margin: 0; }
+.note-proposal-preview dt { font-weight: 600; }
+.note-proposal-preview dd { margin: 0; overflow-wrap: anywhere; }
+.note-proposal-preview pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+.note-proposal-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; margin-top: 1rem; }

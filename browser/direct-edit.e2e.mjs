@@ -75,6 +75,7 @@ test('a board opens by mouse, renames in place, and its components open with Ctr
   const worker = nodes.filter({ hasText: 'Worker' });
   await expect(api.locator('.component-details')).toContainText('src/billing/invoicing/handler.ts');
   await expect(api.locator('.component-details')).toContainText('contract.pdf');
+  await expect(api.locator('.workspace-component-copy > small')).toHaveText('COMPONENT · CONTAINS BOARD');
   await expect(api.locator('.component-details')).toContainText('1 component');
   await expect.poll(async () => {
     const detailed = await api.boundingBox();
@@ -85,6 +86,11 @@ test('a board opens by mouse, renames in place, and its components open with Ctr
   await api.click();
   const name = page.getByRole('textbox', { name: 'Shared component name', exact: true });
   await expect(name).toBeFocused();
+  await expect(page.getByText('opens the mini-board')).toBeVisible();
+  await name.fill('   ');
+  await name.press('Enter');
+  await expect(api.locator('strong')).toHaveText('API');
+  await api.locator('strong').click();
   await name.fill('Billing');
   const shape = page.getByLabel('Component shape');
   await shape.focus();

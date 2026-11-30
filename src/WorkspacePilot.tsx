@@ -13,6 +13,7 @@ import LegacyBoardRecovery from './LegacyBoardRecovery';
 
 import EditCard from './EditCard';
 import BoardNameEditor from './BoardNameEditor';
+import NoteProposalReview from './NoteProposalReview';
 import { buildComponentSummaries, ComponentDetails, FileSource, type ComponentSummary } from './component-summary';
 import FileAttachments from './FileAttachments';
 import RefreshCodeMap from './RefreshCodeMap';
@@ -49,7 +50,7 @@ function WorkspaceComponentNode({ data, selected, width, height }: NodeProps<Flo
     <span className="item-delete-wrap" data-card-control><DeleteControl label={`Delete component ${data.label || 'Untitled component'}`} onDelete={data.remove} /></span>
     <span className="workspace-component-mark" aria-hidden="true" />
     <div className="workspace-component-copy">
-      <small>{data.summary?.filePath ? 'FILE' : 'COMPONENT'}</small><strong>{title || 'Untitled component'}</strong>
+      <small>{data.summary?.filePath ? 'FILE' : 'COMPONENT'}{data.summary?.board && ' · CONTAINS BOARD'}</small><strong>{title || 'Untitled component'}</strong>
       <ComponentDetails summary={data.summary} />
       {data.summary?.filePath && data.summary.sourceText !== undefined &&
         <FileSource path={data.summary.filePath} text={data.summary.sourceText} />}
@@ -90,6 +91,8 @@ export default function WorkspacePilot({ onClose, initialWorkspace, initialMessa
     toolsToggle.current?.focus();
   }
   const [cardId, setCardId] = useState('');
+  const reuseDialog = useRef<HTMLDialogElement>(null);
+  const reuseTrigger = useRef<HTMLButtonElement>(null);
   const [search, setSearch] = useState('');
   const [searchSource, setSearchSource] = useState(false);
   const [filePaths, setFilePaths] = useState<string[]>([]);
@@ -114,7 +117,9 @@ export default function WorkspacePilot({ onClose, initialWorkspace, initialMessa
   const [flow, setFlow] = useState<ReactFlowInstance | null>(null);
   const parentViews = useRef(new Map<string, ReturnType<ReactFlowInstance['getViewport']>>());
   const viewportToRestore = useRef<string | null>(null);
-  const [navigation, setNavigation] = useState<{ boardId: string; nodeId: string } | null>(null);
+  const canvas = useRef<HTMLElement>(null);
+  const keepViewForNotes = useRef<{ boardId: string; count: number } | null>(null);
+  const [navigation, setNavigation] = useState<{ boardId: string; nodeId: string; focusCard: boolean } | null>(null);
   const [selectedNode, setSelectedNode] = useState('');
   const newPlacementToName = useRef<string | null>(null);
   const [selectedEdge, setSelectedEdge] = useState('');
@@ -151,11 +156,27 @@ export default function WorkspacePilot({ onClose, initialWorkspace, initialMessa
     : null;
   useEffect(() => {
     if (!navigation || !flow || navigation.boardId !== boardId) return;
-    void flow.fitView({ nodes: [{ id: `component:${navigation.nodeId}` }], minZoom: 1, maxZoom: 1 });
-    setNavigation(null);
+    const id = `component:${navigation.nodeId}`;
+    let current = true;
+    void flow.fitView({ nodes: [{ id }], minZoom: 1, maxZoom: 1 }).then(() => {
+      if (!current) return;
+      requestAnimationFrame(() => {
+        if (!current) return;
+        const active = document.activeElement;
+        if (navigation.focusCard && (active === document.body || active?.closest('[hidden]'))) {
+          canvas.current?.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(id)}"] .workspace-component-card`)
+            ?.focus({ preventScroll: true });
+        }
+        setNavigation(null);
+      });
+    });
+    return () => { current = false; };
   }, [navigation, flow, boardId]);
   useEffect(() => {
     if (workspaceView !== 'board' || !flow || !board || navigation?.boardId === boardId) return;
+    const keep = keepViewForNotes.current;
+    keepViewForNotes.current = null;
+    if (keep?.boardId === board.id && keep.count === board.notes.length) return;
     const frame = window.requestAnimationFrame(() => {
       const saved = viewportToRestore.current === boardId ? parentViews.current.get(boardId) : undefined;
       viewportToRestore.current = null;
@@ -173,7 +194,9 @@ export default function WorkspacePilot({ onClose, initialWorkspace, initialMessa
 
   const openPlacement = (targetBoardId: string, targetNodeId: string) => {
     setWorkspaceView('board'); setBoardId(targetBoardId); setSelectedNode(`component:${targetNodeId}`); setSelectedEdge('');
-    setNavigation({ boardId: targetBoardId, nodeId: targetNodeId });
+    const focusCard = window.matchMedia('(max-width: 760px)').matches;
+    if (focusCard) setToolsOpen(false);
+    setNavigation({ boardId: targetBoardId, nodeId: targetNodeId, focusCard });
   };
   const openBoard = (targetBoardId: string) => {
     const child = workspaceView === 'board' ? breadcrumbs.find(crumb => crumb.parentBoardId === targetBoardId) : undefined;
@@ -319,6 +342,7 @@ export default function WorkspacePilot({ onClose, initialWorkspace, initialMessa
     const placement = board.nodes.find(item => item.id === placementId);
     const card = workspace.cards.find(item => item.id === placement?.cardId);
     if (!placement || !card) return;
+    title = title.trim() || String(card.data.label ?? '');
     let next = workspace;
     if (String(card.data.label ?? '') !== title) {
       next = updateCard(next, card.id, { ...card.data, label: title });
@@ -579,6 +603,8 @@ export default function WorkspacePilot({ onClose, initialWorkspace, initialMessa
       type: stickyNodeType,
       position: note.position,
       ...STICKY_NOTE_SIZE,
+      // These nodes are fixed-size. Keep React Flow from deferring an earlier fit until another note appears.
+      measured: STICKY_NOTE_SIZE,
       data: { label: note.text,
         remove: () => deleteNote(note.id),
         edit: (text: string) => changed(updateNote(workspace, board.id, note.id, text)),
@@ -637,17 +663,47 @@ export default function WorkspacePilot({ onClose, initialWorkspace, initialMessa
           <button onClick={openOverview}>Workspace overview</button>
           {breadcrumbs.map((item, index) => <span key={item.boardId}> / <button onClick={() => openBoard(item.boardId)} aria-current={index === breadcrumbs.length - 1 ? 'page' : undefined}>{item.title}</button></span>)}
         </nav>
-        {board && <div className="board-title-row">{boardNameEditor(board)}{boardDeleteControl(board.id)}</div>}
+        {board && workspace && <div className="board-title-row">
+          {boardNameEditor(board)}
+          <label className="board-shape" style={{ visibility: selected ? 'visible' : 'hidden' }}>Shape
+            <select aria-label="Component shape" disabled={!selected} value={selected?.shape ?? 'pill'} onChange={event => {
+              if (selected) changed(updatePlacementShape(workspace, board.id, selected.id, event.target.value as ComponentShape));
+            }}>
+              <option value="rectangle">Rectangle</option><option value="rounded">Rounded</option><option value="pill">Pill</option><option value="diamond">Diamond</option>
+            </select>
+          </label>
+          {boardDeleteControl(board.id)}
+        </div>}
         {workspace && <div className="board-commands">
           <label className="board-choice">Switch board<select aria-label="Current board" value={boardId} onChange={event => openBoard(event.target.value)}>
             {workspace.boards.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
           </select></label>
           <button onClick={createBoard}>New board</button>
           <button className="primary" onClick={addComponent} disabled={!board}>Add component</button>
+          <button ref={reuseTrigger} type="button" aria-haspopup="dialog"
+            onClick={() => reuseDialog.current?.showModal()} disabled={!board || workspace.cards.length === 0}>Reuse component</button>
+          <dialog ref={reuseDialog} className="reuse-component-dialog" aria-labelledby="reuse-heading"
+            onClose={() => reuseTrigger.current?.focus({ preventScroll: true })}>
+            <form onSubmit={event => { event.preventDefault(); reuse(); reuseDialog.current?.close(); }}>
+              <h2 id="reuse-heading">Reuse a component</h2>
+              <label>Existing component<select autoFocus value={cardId} onChange={event => setCardId(event.target.value)}>
+                <option value="">Choose a component</option>
+                {workspace.cards.map(card => <option key={card.id} value={card.id}>{String(card.data.label || card.data.path || 'Untitled component')}</option>)}
+              </select></label>
+              <div className="actions"><button type="button" onClick={() => reuseDialog.current?.close()}>Cancel</button>
+                <button type="submit" className="primary" disabled={!board || !cardId}>Place component</button></div>
+            </form>
+          </dialog>
           <button onClick={addStickyNote} disabled={!board}>Add sticky note</button>
-          {selected && <label className="board-shape">Component shape<select aria-label="Component shape" value={selected.shape} onChange={event => changed(updatePlacementShape(workspace, boardId, selected.id, event.target.value as ComponentShape))}>
-            <option value="rectangle">Rectangle</option><option value="rounded">Rounded</option><option value="pill">Pill</option><option value="diamond">Diamond</option>
-          </select></label>}
+          {board && <NoteProposalReview workspace={workspace} onApply={(next, destination) => {
+            const nextBoard = next.boards.find(item => item.id === board.id);
+            // React Flow can remeasure cards and replace the board object before the effect runs.
+            if (nextBoard && nextBoard.notes.length !== board.notes.length) {
+              keepViewForNotes.current = { boardId: board.id, count: nextBoard.notes.length };
+            }
+            changed(next);
+            setMessage(`Sticky note added to ${destination}. Save workspace to keep it.`);
+          }} />}
           <button ref={toolsToggle} aria-controls="board-tools" aria-expanded={toolsOpen}
             onClick={() => toolsOpen ? closeTools() : setToolsOpen(true)}>Board tools</button>
           {edge && <div className="relationship-controls" role="group" aria-label="Selected relationship">
@@ -656,7 +712,7 @@ export default function WorkspacePilot({ onClose, initialWorkspace, initialMessa
           </div>}
         </div>}
       </div>
-      <section className="canvas workspace-canvas" aria-label="Workspace canvas">
+      <section ref={canvas} className="canvas workspace-canvas" aria-label="Workspace canvas">
         {view && <ReactFlow onInit={setFlow} nodes={flowNodes} edges={flowEdges} nodeTypes={nodeTypes} onNodesChange={moveNodes} onEdgesChange={selectEdges} onConnect={connect}
           onNodeClick={(_, node) => { setSelectedNode(node.id); setSelectedEdge(''); }}
           zoomOnDoubleClick={false}
@@ -769,8 +825,6 @@ export default function WorkspacePilot({ onClose, initialWorkspace, initialMessa
           </section>}
           </section>
           </details>
-          <label>Existing component<select aria-label="Existing component" value={cardId} onChange={event => setCardId(event.target.value)}><option value="">Choose a component</option>{workspace.cards.map(card => <option key={card.id} value={card.id}>{String(card.data.label ?? 'Untitled')}</option>)}</select></label>
-          <button onClick={reuse} disabled={!board || !cardId}>Place component</button>
           {selectedCard && selected && <>
             <DependencyExplorer workspace={workspace} cardId={selectedCard.id} openPlacement={openPlacement} />
             <button onClick={removeNode}>Remove component from board</button>
@@ -791,7 +845,10 @@ export default function WorkspacePilot({ onClose, initialWorkspace, initialMessa
           </section>}
         </>}
       </aside>
-      <p className="board-status" role="status">{message}</p>
+      <div className="board-status">
+        <p role="status">{message}</p>
+        {selected && <small><kbd>Ctrl+Enter</kbd> {summaries.get(selected.id)?.board ? 'opens the mini-board' : 'creates a mini-board'}</small>}
+      </div>
     </div></ReactFlowProvider>}
   </main>;
 }

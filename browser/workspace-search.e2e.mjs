@@ -9,6 +9,7 @@ test('search locates and opens shared components across boards', async ({ page }
   await renameSelectedComponent(page, 'API Gateway');
   page.once('dialog', dialog => dialog.accept('Services'));
   await page.getByRole('button', { name: 'New board' }).click();
+  await page.getByRole('button', { name: 'Reuse component', exact: true }).click();
   await page.getByLabel('Existing component').selectOption({ label: 'API Gateway' });
   await page.getByRole('button', { name: 'Place component' }).click();
   await page.getByLabel('Find components across boards').fill('gateway');
@@ -34,6 +35,42 @@ test('search locates and opens shared components across boards', async ({ page }
   await page.getByLabel('Find components across boards').fill('api');
   await expect(page.getByRole('button', { name: 'Open on My board' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Open on Services' })).toBeVisible();
+});
+
+test('on a narrow screen a search result reveals and focuses its component, retaining the search', async ({ page }) => {
+  const workspace = {
+    version: 2,
+    cards: [{ id: 'api', data: { label: 'Customer API' } }],
+    boards: [
+      { id: 'home', title: 'Home', extra: {}, nodes: [], edges: [] },
+      { id: 'services', title: 'Services', extra: {}, nodes: [
+        { id: 'customer-api', cardId: 'api', position: { x: 4000, y: 3000 } },
+      ], edges: [] },
+    ],
+  };
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.addInitScript(value => localStorage.setItem('solocanvas.workspace.v2', JSON.stringify(value)), workspace);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Open board Home' }).click();
+  const tools = page.getByRole('button', { name: 'Board tools', exact: true });
+  await tools.click();
+  await page.getByText('Find components', { exact: true }).click();
+  const search = page.getByLabel('Find components across boards');
+  await search.fill('customer');
+  const result = page.getByRole('region', { name: 'Component search results' }).getByRole('button', { name: 'Open on Services — placement 1' });
+  await result.press('Enter');
+
+  await expect(tools).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByLabel('Current board')).toHaveValue('services');
+  const card = page.getByRole('article', { name: 'Component Customer API' });
+  await expect(card).toBeInViewport();
+  await expect(card).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(card.getByRole('textbox', { name: 'Shared component name' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await tools.click();
+  await expect(search).toHaveValue('customer');
+  await expect(result).toBeVisible();
 });
 
 test('component appearances navigate to a distant placement on another board', async ({ page }) => {

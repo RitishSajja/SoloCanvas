@@ -230,9 +230,9 @@ On first run, start with an empty workspace or try the example. The example stay
 
 Use the breadcrumbs to return to a parent board with its previous pan, zoom and component selection. Click inside a sticky note to write directly on the canvas. Enter adds another line, and dragging the border moves the note.
 
-The board opens with a full-width canvas. Use the toolbar to switch boards, create a board, add a component or sticky note, or change the selected component’s shape. Open **Board tools** for search, file maps, import suggestions, Mermaid, or reusing a component. Close the panel to reclaim the space.
+The board opens with a full-width canvas. Use the toolbar to switch boards, create a board, add a component or sticky note, or change the selected component’s shape. Choose **Reuse component** to place an existing component without opening the side panel. Open **Board tools** for search, file maps, import suggestions or Mermaid. Close the panel to reclaim the space. On a narrow screen, following a component from the panel returns focus to it on the canvas. Reopening the panel restores your search.
 
-After **Add component**, type its name directly on the card and press Enter. Select a connection to edit its label or remove it from the board toolbar. A file component with imported text has a **View source** control on the card.
+After **Add component**, type its name directly on the card and press Enter. A blank rename keeps the previous title. A card that holds a mini-board is marked **Contains board**. Select a component to see whether Ctrl+Enter will open its existing mini-board or create one. Select a connection to edit its label or remove it from the board toolbar. A file component with imported text has a **View source** control on the card.
 
 Use the trash icon in the upper-right corner of a board, component, or sticky note to remove it. The first top-level board is protected even after you create more boards. The confirmation describes affected contents when a board or placement holds nested work or files. Removing a component placement preserves the shared component and its files for its other placements. Select **Save workspace** to persist a deletion.
 
@@ -315,13 +315,29 @@ For a local connection check, run `node --test tests/mcp-board-context.test.mjs`
 
 In a client that supports MCP prompts, select **ask-architecture** and enter a question such as “Which placements depend on the API component?” The prompt returns your question alongside the chosen snapshot. Review them in your client before submitting them to its model. The host handles the answer and its own data-sharing settings. SoloCanvas does not need a model API key. [MCP prompts](https://modelcontextprotocol.io/specification/2025-11-25/server/prompts)
 
+#### Review a proposed sticky note
+
+Select **Review note proposal** in the board toolbar to paste JSON from an assistant or choose a local UTF-8 JSON file up to 64 KiB. Use the destination board ID from the reviewed snapshot. For example:
+
+```json
+{
+  "format": "solocanvas.note-proposal",
+  "version": 1,
+  "boardId": "your-board-id",
+  "position": { "x": 120, "y": 80 },
+  "text": "Check which services depend on the billing queue."
+}
+```
+
+**Preview proposal** shows the destination board, its ID, the canvas coordinates and the exact note text. **Add sticky note** adds one note in memory, including when another board is open. **Cancel** discards the proposal. Use **Save workspace** to keep the change after reloading. The MCP server continues to serve only the exported snapshot.
+
 ### Next automation handoff
 
 Codex and Copilot take turns on `ritishsajja-nested-boards-and-notes`. At the start of each turn, check the branch head, recent commits, active peer work and the newest entry in [the agent handoff](context/STATUS.md). At the end, record the changes, checks and next step there.
 
 The shared branch includes folder refresh and dependency exploration. The browser journey in `browser/map-refresh.e2e.mjs` checks nested navigation, a binary attachment, a changed import, preserved manual links and two-hop navigation in both directions after save and reload.
 
-Next, let a user review a proposed sticky note from an assistant. Use the board ID from the exported snapshot to identify its destination. Show its text and position before applying it, allow cancellation, and keep the normal **Save workspace** step. See the [development plan](context/PLAN.md).
+Next, let an MCP host request a draft sticky-note proposal for its reviewed snapshot. Supply the board ID and versioned JSON format, then exercise the round trip from a real client to the browser review. Keep creation and saving under the user's control.
 
 ## 9. License, Release, and Verification
 

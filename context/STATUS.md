@@ -1,5 +1,17 @@
 # Agent handoff
 
+## 2026-11-30 UTC — Board controls and reviewed sticky-note proposals
+
+Codex resumed the shared branch at [6bcc4b4](https://github.com/RitishSajja/SoloCanvas/commit/6bcc4b4443c4c072929a9f4c2e9465ca826edee9). Its [GitHub Actions run](https://github.com/RitishSajja/SoloCanvas/actions/runs/46419564841) passed all steps. Main stayed at 7eb0d8c. The two deferred branch heads stayed at 18b78a3 and f303ab8. No open pull requests appeared.
+
+The home page opens boards with a regular click. Inside a board, component names edit in place, blank renames retain the previous title, and Ctrl+Enter opens the selected placement’s mini-board. Cards mark existing nested boards. The toolbar now offers component reuse with Board tools closed. On narrow screens, opening a component from tools reveals it on the canvas and keeps the search available when tools reopen. The first root board remains protected and the delete confirmation lists nested content and affected files.
+
+The board toolbar can review one local sticky-note proposal from pasted text or a UTF-8 JSON file up to 64 KiB. The user reviews the exact destination, position and plain text before applying. Adding a note preserves the current board, existing edits and viewport. An explicit workspace save persists it. The browser rejects unknown boards, duplicate fields, blank text and malformed data.
+
+Local checks on the final changes passed 124 Node tests, the production build, 86 development Chromium cases and 23 production Chromium cases. The pinned Mermaid rendering check runs separately in CI. An early browser run exposed a layout shift during the first click and a deferred fit that could reset zoom when a distant note was added. The final viewport regression passed 12 consecutive runs. The new browser cases cover cancel, focus, file decoding, exact note text, the saved backup and reload.
+
+Next agent: check CI and the branch head, then implement step 10 of context/PLAN.md. Exercise one assistant-facing draft prompt from a reviewed snapshot through the browser proposal dialog. Keep the MCP server read-only and preserve the explicit review and save steps.
+
 ## 2026-11-30 UTC — Ask about a reviewed snapshot
 
 The shared branch started at 57fa73f. [GitHub Actions for the read-only resource](https://github.com/RitishSajja/SoloCanvas/actions/runs/45439378600) passed the build, unit and browser suites, and Mermaid rendering.
