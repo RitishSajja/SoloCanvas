@@ -3,6 +3,7 @@ import { open } from 'node:fs/promises';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import {
+  ErrorCode, GetPromptRequestSchema, ListPromptsRequestSchema,
   ListResourcesRequestSchema, ListResourceTemplatesRequestSchema, McpError, ReadResourceRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js';
 import { validateContext } from './validate-context.mjs';
@@ -10,6 +11,17 @@ import { validateContext } from './validate-context.mjs';
 const maxBytes = 5 * 1024 * 1024;
 const uri = 'solocanvas://board/context';
 const mimeType = 'application/json';
+const architecturePrompt = {
+  name: 'ask-architecture',
+  description: 'Give your MCP client your question and the full board snapshot selected at startup.',
+  arguments: [{ name: 'question', description: 'What would you like to know about this architecture?', required: true }],
+};
+// Convert malformed wire arguments to the same protocol error as invalid prompt values.
+const promptRequest = GetPromptRequestSchema.extend({
+  params: GetPromptRequestSchema.shape.params.catch(() => {
+    throw new McpError(ErrorCode.InvalidParams, 'Invalid prompt parameters.');
+  }),
+});
 
 function checkSnapshot(text) {
   let parsedMembers = 0;
@@ -57,8 +69,9 @@ async function readSnapshot(filePath) {
 }
 
 async function serve(text) {
+  const snapshot = { uri, mimeType, text };
   const server = new Server({ name: 'solocanvas-board-context', version: '0.1.0' }, {
-    capabilities: { resources: {} },
+    capabilities: { resources: {}, prompts: {} },
   });
   server.setRequestHandler(ListResourcesRequestSchema, () => ({
     resources: [{ uri, name: 'SoloCanvas board context', mimeType }],
@@ -66,7 +79,19 @@ async function serve(text) {
   server.setRequestHandler(ListResourceTemplatesRequestSchema, () => ({ resourceTemplates: [] }));
   server.setRequestHandler(ReadResourceRequestSchema, request => {
     if (request.params.uri !== uri) throw new McpError(-32002, 'Resource not found.');
-    return { contents: [{ uri, mimeType, text }] };
+    return { contents: [snapshot] };
+  });
+  server.setRequestHandler(ListPromptsRequestSchema, () => ({ prompts: [architecturePrompt] }));
+  server.setRequestHandler(promptRequest, ({ params }) => {
+    if (params.name !== architecturePrompt.name) throw new McpError(ErrorCode.InvalidParams, 'Unknown prompt.');
+    const args = params.arguments;
+    if (!args || Object.keys(args).length !== 1 || typeof args.question !== 'string' || !args.question.trim()) {
+      throw new McpError(ErrorCode.InvalidParams, 'Supply one nonblank question.');
+    }
+    return { messages: [
+      { role: 'user', content: { type: 'text', text: args.question } },
+      { role: 'user', content: { type: 'resource', resource: snapshot } },
+    ] };
   });
   await server.connect(new StdioServerTransport());
 }

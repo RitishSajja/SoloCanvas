@@ -92,6 +92,42 @@ test('a stdio client discovers one read-only snapshot and can only read the file
   await withClient(file, async client => assert.equal(await readSnapshot(client), after));
 });
 
+test('a stdio client discovers the architecture question prompt and receives the same reviewed resource', async t => {
+  const dir = await tempDirectory(t);
+  const file = path.join(dir, 'selected.json');
+  const snapshot = exportText('Prompt snapshot');
+  await writeFile(file, snapshot);
+
+  await withClient(file, async client => {
+    assert.ok(client.getServerCapabilities().prompts);
+    const { prompts } = await client.listPrompts();
+    assert.deepEqual(prompts.map(prompt => prompt.name), ['ask-architecture']);
+    assert.deepEqual(prompts[0].arguments.map(({ name, required }) => ({ name, required })), [
+      { name: 'question', required: true },
+    ]);
+    const question = '  What changes in the café API?\nInclude incoming links.  ';
+    await writeFile(file, exportText('Changed after review'));
+    const { contents } = await client.readResource({ uri: resourceUri });
+    assert.equal(contents[0].text, snapshot);
+    const { messages } = await client.getPrompt({ name: 'ask-architecture', arguments: { question } });
+    assert.deepEqual(messages, [
+      { role: 'user', content: { type: 'text', text: question } },
+      { role: 'user', content: { type: 'resource', resource: contents[0] } },
+    ]);
+
+    for (const params of [
+      { name: 'unknown-prompt', arguments: { question } },
+      { name: 'ask-architecture' },
+      { name: 'ask-architecture', arguments: {} },
+      { name: 'ask-architecture', arguments: { question: 42 } },
+      { name: 'ask-architecture', arguments: { question: ' \t\n' } },
+      { name: 'ask-architecture', arguments: { question, uri: 'solocanvas://board/another' } },
+    ]) {
+      await assert.rejects(client.getPrompt(params), { code: -32602 });
+    }
+  });
+});
+
 test('invalid startup selections exit without exposing the contents or starting an MCP session', async t => {
   const dir = await tempDirectory(t);
   const file = path.join(dir, 'chosen.json');

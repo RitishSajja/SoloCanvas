@@ -313,13 +313,15 @@ Choose **Copy question and context** to copy the reviewed text. If the browser b
 
 For a local connection check, run `node --test tests/mcp-board-context.test.mjs` from the checkout. It launches the server with a disposable board export and reads it with the official SDK client.
 
+In a client that supports MCP prompts, select **ask-architecture** and enter a question such as “Which placements depend on the API component?” The prompt returns your question alongside the chosen snapshot. Review them in your client before submitting them to its model. The host handles the answer and its own data-sharing settings. SoloCanvas does not need a model API key. [MCP prompts](https://modelcontextprotocol.io/specification/2025-11-25/server/prompts)
+
 ### Next automation handoff
 
 Codex and Copilot take turns on `ritishsajja-nested-boards-and-notes`. At the start of each turn, check the branch head, recent commits, active peer work and the newest entry in [the agent handoff](context/STATUS.md). At the end, record the changes, checks and next step there.
 
 The shared branch includes folder refresh and dependency exploration. The browser journey in `browser/map-refresh.e2e.mjs` checks nested navigation, a binary attachment, a changed import, preserved manual links and two-hop navigation in both directions after save and reload.
 
-Next, let a user ask an architecture question from a compatible MCP client using the reviewed snapshot. Keep the question explicit and the board read-only. See the [development plan](context/PLAN.md).
+Next, let a user review a proposed sticky note from an assistant. Use the board ID from the exported snapshot to identify its destination. Show its text and position before applying it, allow cancellation, and keep the normal **Save workspace** step. See the [development plan](context/PLAN.md).
 
 ## 9. License, Release, and Verification
 

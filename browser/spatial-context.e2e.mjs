@@ -73,6 +73,10 @@ test('a local MCP client reads exactly the connected board export downloaded in 
   expect(JSON.parse(displayed).scope).toEqual({ kind: 'connected-placements', placementId: 'api' });
   expect(displayed).not.toContain(source);
   expect(displayed).not.toContain(attachment.name);
+  const question = 'Which service imports the store?';
+  await page.getByRole('button', { name: 'Draft architecture question' }).click();
+  await page.getByRole('textbox', { name: 'Architecture question', exact: true }).fill(question);
+  const reviewed = await page.getByRole('textbox', { name: 'Question and context' }).inputValue();
 
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download context JSON' }).click();
@@ -86,6 +90,9 @@ test('a local MCP client reads exactly the connected board export downloaded in 
     expect(resources.map(item => item.uri)).toEqual(['solocanvas://board/context']);
     const { contents } = await client.readResource({ uri: resources[0].uri });
     expect(contents).toEqual([{ uri: resources[0].uri, mimeType: 'application/json', text: displayed }]);
+    const { messages } = await client.getPrompt({ name: 'ask-architecture', arguments: { question } });
+    expect(messages.map(item => item.content.type)).toEqual(['text', 'resource']);
+    expect(`Question\n${messages[0].content.text}\n\nBoard context\n${messages[1].content.resource.text}`).toBe(reviewed);
   } finally {
     await client.close();
   }

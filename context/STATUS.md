@@ -1,5 +1,15 @@
 # Agent handoff
 
+## 2026-11-30 UTC — Ask about a reviewed snapshot
+
+The shared branch started at 57fa73f. [GitHub Actions for the read-only resource](https://github.com/RitishSajja/SoloCanvas/actions/runs/45439378600) passed the build, unit and browser suites, and Mermaid rendering.
+
+A compatible local MCP client can now request the ask-architecture prompt with one question. It receives the unchanged question and the exact reviewed startup snapshot in separate messages. The host decides whether to send these to a model. The browser still works independently.
+
+Local verification passed 118 Node tests, the production build, 82 development Chromium cases and 20 production Chromium cases. The pinned Mermaid rendering case runs separately in CI. The SDK test covered prompt discovery, argument validation and snapshot fidelity. A browser journey asked a question against a downloaded export.
+
+Next, review a versioned proposal for one sticky note. Show the board, position and exact text before applying. Keep the local server read-only, preserve existing board content and require explicit workspace save. The home tile already opens by mouse, and board and component names can be edited in place. Retain first-board protection and content warnings.
+
 ## 2026-11-24 UTC — Local MCP board-context resource
 
 Codex began at c610d75 on the shared branch. Main was at 7eb0d8c. The other two remote branches were unchanged, the local preview was clean, and there were no open pull requests. The prior rectangular context and architecture-question features passed their GitHub Actions checks.
