@@ -27,13 +27,17 @@ const original = JSON.stringify({
   ],
 });
 
-async function openContext(page) {
-  await page.setViewportSize({ width: 1536, height: 960 });
+async function openSavedBoard(page, size) {
+  await page.setViewportSize(size);
   await page.addInitScript(([key, saved]) => {
     if (localStorage.getItem(key) === null) localStorage.setItem(key, saved);
   }, [key, original]);
   await page.goto('/');
   await page.getByRole('button', { name: 'Open board Service map' }).click();
+}
+
+async function openContext(page) {
+  await openSavedBoard(page, { width: 1536, height: 960 });
   await page.getByRole('button', { name: 'Board tools', exact: true }).click();
   await page.getByText('Board context', { exact: true }).click();
   return page.getByRole('textbox', { name: 'Board context JSON' });
@@ -179,4 +183,78 @@ test('draw and cancel a region on a panned and zoomed canvas', async ({ page }) 
   await expect(surface).toBeHidden();
   await expect(preview).toHaveValue(displayed);
   await expectStorageUntouched(page);
+});
+
+test.describe('on a touch screen', () => {
+  test.use({ isMobile: true, hasTouch: true });
+
+  test('draw a region on a narrow panned and zoomed canvas, then cancel a redraw', async ({ page, context, browserName }) => {
+    test.skip(browserName !== 'chromium', 'Native touch drags use the Chromium input protocol.');
+    await openSavedBoard(page, { width: 390, height: 844 });
+    const pane = page.locator('.react-flow__pane');
+    const viewport = page.locator('.react-flow__viewport');
+    const transform = () => viewport.evaluate(node => getComputedStyle(node).transform);
+    const beforePan = await transform();
+    const bounds = await pane.boundingBox();
+    await page.mouse.move(bounds.x + 20, bounds.y + 20);
+    await page.mouse.down();
+    await page.mouse.move(bounds.x + 65, bounds.y + 50, { steps: 6 });
+    await page.mouse.up();
+    await expect.poll(transform).not.toBe(beforePan);
+    const scale = () => viewport.evaluate(node => new DOMMatrix(getComputedStyle(node).transform).a);
+    const beforeZoom = await scale();
+    await page.getByRole('button', { name: 'Zoom In', exact: true }).tap();
+    await expect.poll(scale).toBeGreaterThan(beforeZoom);
+
+    await page.getByRole('button', { name: 'Board tools', exact: true }).tap();
+    await page.getByText('Board context', { exact: true }).tap();
+    await page.getByRole('checkbox', { name: 'Rectangular region' }).tap();
+    const draw = page.getByRole('button', { name: 'Draw region on canvas' });
+    const surface = page.getByRole('group', { name: 'Draw a rectangular region' });
+    const panel = page.locator('#board-tools');
+    await draw.tap();
+    await expect(surface).toBeFocused();
+    await expect(panel).toBeHidden();
+
+    const { start, end, expected } = await surface.evaluate(node => {
+      const box = node.getBoundingClientRect();
+      const viewport = node.parentElement.querySelector('.react-flow__viewport');
+      const matrix = new DOMMatrix(getComputedStyle(viewport).transform);
+      const start = { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2) };
+      const end = { x: start.x - 85, y: start.y - 70 };
+      const expected = { x: (end.x - box.left - matrix.e) / matrix.a, y: (end.y - box.top - matrix.f) / matrix.d,
+        width: (start.x - end.x) / matrix.a, height: (start.y - end.y) / matrix.d };
+      return { start, end, expected };
+    });
+
+    const touch = await context.newCDPSession(page);
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] });
+    // Move the finger over several frames and slow down before lifting, as in a deliberate selection.
+    for (let step = 1; step <= 12; step++) {
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      const progress = 1 - (1 - step / 12) ** 2;
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [
+        { x: start.x + (end.x - start.x) * progress, y: start.y + (end.y - start.y) * progress },
+      ] });
+    }
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await touch.detach();
+
+    await expect(surface).toBeHidden();
+    await expect(panel).toBeVisible();
+    await expect(draw).toBeFocused();
+    const preview = page.getByRole('textbox', { name: 'Board context JSON' });
+    const reviewed = await preview.inputValue();
+    const { scope } = JSON.parse(reviewed);
+    expect(scope.kind).toBe('region');
+    for (const [field, value] of Object.entries(expected)) expect(scope[field]).toBeCloseTo(value, 2);
+
+    await draw.tap();
+    await expect(panel).toBeHidden();
+    await surface.getByRole('button', { name: 'Cancel drawing' }).tap();
+    await expect(panel).toBeVisible();
+    await expect(draw).toBeFocused();
+    await expect(preview).toHaveValue(reviewed);
+    await expectStorageUntouched(page);
+  });
 });

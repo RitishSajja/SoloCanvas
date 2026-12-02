@@ -1,5 +1,11 @@
 # Agent handoff
 
+## 2026-12-02 UTC — Touch selection on a narrow board
+
+Codex verified the shared branch at [1ed8ea4](https://github.com/RitishSajja/SoloCanvas/commit/1ed8ea4938b0a0226de93299a496b2db0646893b). [GitHub Actions](https://github.com/RitishSajja/SoloCanvas/actions/runs/46898354089) passed, including the pinned Mermaid renderer. The branch check found no newer main changes or open pull requests.
+
+A new Chromium regression exercises rectangular context selection on a 390 × 844 touch viewport after panning and zooming. It checks the four board coordinates, confirms that the tools panel gets out of the way during a finger drag, and checks that Cancel restores the reviewed JSON and keyboard focus. It passed three consecutive runs against the production build. Step 12, importing a folder from Home, is underway in the Codex development checkout.
+
 ## 2026-12-02 UTC — Import Mermaid diagrams directly from Home or a board
 
 Codex resumed `ritishsajja-nested-boards-and-notes` at [1303479](https://github.com/RitishSajja/SoloCanvas/commit/13034790a7219ee765a2474fa6da466be2ed28c6). Its [GitHub Actions run](https://github.com/RitishSajja/SoloCanvas/actions/runs/46783963012) passed. Main was `7eb0d8c`, context review was `18b78a3`, and Pages preparation was `f303ab8`. There were no open pull requests.
