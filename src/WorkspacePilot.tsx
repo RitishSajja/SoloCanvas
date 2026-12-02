@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { ReactFlow, ReactFlowProvider, Background, Controls, Handle, Position, type Node as FlowNode, type NodeChange, type NodeProps, type EdgeChange, type Connection, type ReactFlowInstance } from '@xyflow/react';
-import { addBoard, addMiniBoard, addNote, createMermaidBoard, placeCard, projectBoard, updateCard, updateNote, removeNote, updatePlacementShape, renameBoard, removeBoardTree, removePlacementTree, getMiniBoard, getBoardBreadcrumbs, findCards, findCardPlacements, type ComponentShape, type Workspace } from './workspace.mjs';
+import { addBoard, addMiniBoard, addNote, createMermaidBoard, placeCard, projectBoard, updateCard, updateNote, removeNote, updatePlacementShape, renameBoard, setBoardGroup, removeBoardTree, removePlacementTree, getMiniBoard, getBoardBreadcrumbs, findCards, findCardPlacements, type ComponentShape, type Workspace } from './workspace.mjs';
 import { openWorkspace, parseWorkspace, writeWorkspaceLocked, type WorkspaceSnapshot } from './workspace-storage.mjs';
 import { createFileMap, validateFilePaths, readSelectedSources, partitionSelectedFiles, selectedFileDetails } from './file-map.mjs';
 import { exportBoardMermaid } from './mermaid-export.mjs';
@@ -13,6 +13,7 @@ import LegacyBoardRecovery from './LegacyBoardRecovery';
 
 import EditCard from './EditCard';
 import BoardNameEditor from './BoardNameEditor';
+import ProjectAreaEditor, { boardsByArea } from './ProjectArea';
 import NoteProposalReview from './NoteProposalReview';
 import { buildComponentSummaries, ComponentDetails, FileSource, type ComponentSummary } from './component-summary';
 import FileAttachments from './FileAttachments';
@@ -141,6 +142,15 @@ export default function WorkspacePilot({ onClose, initialWorkspace, initialMessa
   const view = workspace && board ? projectBoard(workspace, board.id) : null;
   const breadcrumbs = workspace && board ? getBoardBreadcrumbs(workspace, board.id) : [];
   const topLevelBoards = workspace?.boards.filter(item => !item.parentPlacement) ?? [];
+  const homeAreas = boardsByArea(topLevelBoards);
+  const boardAreas = boardsByArea(workspace?.boards ?? []);
+  const unassignedLabel = 'Unassigned boards';
+  const areaLabelConflict = boardAreas.some(([area]) => !area) &&
+    boardAreas.some(([area]) => area.toLowerCase() === unassignedLabel.toLowerCase());
+  function areaLabel(area: string) {
+    if (!area) return unassignedLabel;
+    return areaLabelConflict ? `Project area · ${area}` : area;
+  }
   const summaries = useMemo(() => buildComponentSummaries(workspace, boardId), [workspace, boardId]);
   const results = workspace ? findCards(workspace, search, { includeSource: searchSource }) : [];
   const appearances = workspace && selectedCard ? findCardPlacements(workspace, selectedCard.id) : [];
@@ -622,6 +632,24 @@ export default function WorkspacePilot({ onClose, initialWorkspace, initialMessa
     selected: item.id === selectedEdge,
   })) ?? [];
 
+  function boardGrid(boards: WorkspaceBoard[]) {
+    return <div className="workspace-board-grid">{boards.map(item => <article key={item.id} className="workspace-board-card"
+      aria-label={`Board ${item.title}`} tabIndex={-1}
+      onKeyDown={event => {
+        if (event.target === event.currentTarget && event.key === 'Enter') {
+          event.preventDefault();
+          openBoard(item.id);
+        }
+      }}>
+      <div className="workspace-board-card-icon" aria-hidden="true">▱</div>
+      <div className="workspace-board-card-copy">
+        {boardNameEditor(item, () => openBoard(item.id))}
+        <p>{item.nodes.length} components <span>·</span> {item.notes.length} notes</p>
+      </div>
+      {boardDeleteControl(item.id)}
+    </article>)}</div>;
+  }
+
   return <main className="workspace-app">
     <header className="workspace-header"><div className="workspace-brand"><span className="workspace-brand-mark" aria-hidden="true">S</span><div><strong>SoloCanvas</strong><small>Project workspace</small></div></div><div className="actions">
       {onClose && <button onClick={close}>Back to board</button>}
@@ -635,23 +663,12 @@ export default function WorkspacePilot({ onClose, initialWorkspace, initialMessa
     {workspaceView === 'overview' ? <section className="workspace-overview" aria-label="Workspace overview">
       <div className="workspace-overview-hero"><div><p className="workspace-eyebrow">YOUR PROJECT, ORGANIZED</p><h1>Pick up where your ideas live.</h1><p>Boards hold components, notes, and the work nested inside each placement.</p></div><button className="primary" onClick={createBoard} disabled={!workspace}>Create a board</button></div>
       <div className="workspace-overview-heading"><h2>Top-level boards</h2><span>{topLevelBoards.length} board(s)</span></div>
-      {topLevelBoards.length === 0 ? <p>No boards yet. Create a board to get started.</p> : <div className="workspace-board-grid">
-        {topLevelBoards.map(item => <article key={item.id} className="workspace-board-card"
-          aria-label={`Board ${item.title}`} tabIndex={-1}
-          onKeyDown={event => {
-            if (event.target === event.currentTarget && event.key === 'Enter') {
-              event.preventDefault();
-              openBoard(item.id);
-            }
-          }}>
-          <div className="workspace-board-card-icon" aria-hidden="true">▱</div>
-          <div className="workspace-board-card-copy">
-            {boardNameEditor(item, () => openBoard(item.id))}
-            <p>{item.nodes.length} components <span>·</span> {item.notes.length} notes</p>
-          </div>
-          {boardDeleteControl(item.id)}
-        </article>)}
-      </div>}
+      {topLevelBoards.length === 0 ? <p>No boards yet. Create a board to get started.</p> :
+        homeAreas.some(([area]) => area) ? homeAreas.map(([area, boards]) =>
+          <section className="workspace-project-area" aria-label={areaLabel(area)} key={area}>
+            <h2>{areaLabel(area)}</h2>
+            {boardGrid(boards)}
+          </section>) : boardGrid(topLevelBoards)}
       {!workspace && <p role="alert">{message}</p>}
       <LegacyBoardRecovery />
       <WorkspaceRecovery />
@@ -659,10 +676,14 @@ export default function WorkspacePilot({ onClose, initialWorkspace, initialMessa
     </section> : <ReactFlowProvider initialNodes={flowNodes} initialEdges={flowEdges} fitView>
     <div className={'workspace board-workspace' + (toolsOpen ? ' tools-open' : '')}>
       <div className="board-toolbar" role="group" aria-label="Board actions">
-        <nav className="workspace-breadcrumbs" aria-label="Workspace breadcrumbs">
-          <button onClick={openOverview}>Workspace overview</button>
-          {breadcrumbs.map((item, index) => <span key={item.boardId}> / <button onClick={() => openBoard(item.boardId)} aria-current={index === breadcrumbs.length - 1 ? 'page' : undefined}>{item.title}</button></span>)}
-        </nav>
+        <div className="board-location">
+          <nav className="workspace-breadcrumbs" aria-label="Workspace breadcrumbs">
+            <button onClick={openOverview}>Workspace overview</button>
+            {breadcrumbs.map((item, index) => <span key={item.boardId}> / <button onClick={() => openBoard(item.boardId)} aria-current={index === breadcrumbs.length - 1 ? 'page' : undefined}>{item.title}</button></span>)}
+          </nav>
+          {board && workspace && <ProjectAreaEditor key={board.id} board={board}
+            onApply={area => changed(setBoardGroup(workspace, board.id, area))} />}
+        </div>
         {board && workspace && <div className="board-title-row">
           {boardNameEditor(board)}
           <label className="board-shape" style={{ visibility: selected ? 'visible' : 'hidden' }}>Shape
@@ -676,13 +697,18 @@ export default function WorkspacePilot({ onClose, initialWorkspace, initialMessa
         </div>}
         {workspace && <div className="board-commands">
           <label className="board-choice">Switch board<select aria-label="Current board" value={boardId} onChange={event => openBoard(event.target.value)}>
-            {workspace.boards.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
+            {boardAreas.map(([area, boards]) => {
+              const options = boards.map(item => <option key={item.id} value={item.id}>{item.title}</option>);
+              return area || boardAreas.length > 1
+                ? <optgroup key={area} label={areaLabel(area)}>{options}</optgroup>
+                : options;
+            })}
           </select></label>
           <button onClick={createBoard}>New board</button>
           <button className="primary" onClick={addComponent} disabled={!board}>Add component</button>
           <button ref={reuseTrigger} type="button" aria-haspopup="dialog"
             onClick={() => reuseDialog.current?.showModal()} disabled={!board || workspace.cards.length === 0}>Reuse component</button>
-          <dialog ref={reuseDialog} className="reuse-component-dialog" aria-labelledby="reuse-heading"
+          <dialog ref={reuseDialog} className="board-action-dialog reuse-component-dialog" aria-labelledby="reuse-heading"
             onClose={() => reuseTrigger.current?.focus({ preventScroll: true })}>
             <form onSubmit={event => { event.preventDefault(); reuse(); reuseDialog.current?.close(); }}>
               <h2 id="reuse-heading">Reuse a component</h2>

@@ -12,7 +12,7 @@ System Architecture & Code Map: a local-first spatial workspace for developers t
 ## Milestones
 1. Define MVP and architecture decisions; scaffold and run the application with meaningful checks.
 2. Create, edit, move and connect component cards on a board; persist and restore the board locally. Verify the full workflow after reload.
-3. Support multiple boards and reusable atomic cards with shared edits, search and backlinks; test persistence and cross-board behavior.
+3. Support multiple boards and reusable components with shared edits, search and backlinks. Organize Home and the board switcher by task or team. Verify older workspaces, nested board navigation and recovery after saving.
 4. Add user-selected repository import and an inspectable code map within the chosen runtime's access limits; document supported languages and import limitations.
 5. Add Mermaid interoperability with explicit supported syntax and round-trip limitations.
 6. Add spatial context serialization, a narrow AI workflow and MCP integration; verify permission boundaries and handle credentials safely.
@@ -32,3 +32,4 @@ Each milestone requires observable acceptance criteria, relevant checks and an u
 8. Make the reviewed snapshot usable for an explicit architecture question in a compatible MCP host. Let the user supply their question and inspect the context used by the host. Keep the local server read-only and independent of a model provider.
 9. Support a reviewable proposal from an assistant for one sticky note on the board named by an exported snapshot. Define a small versioned proposal with a board ID, position and plain text. Show the destination and content, and reject unknown board IDs before applying. Verify cancellation, explicit save and reload, and preservation of existing notes and placements. The MCP server stays read-only.
 10. Let a compatible MCP host request a draft sticky-note proposal for its reviewed snapshot. Include the destination ID and the versioned JSON example in the prompt. Verify that a proposed response can be previewed, cancelled or explicitly added in the browser. Keep host-side generation independent of the model provider.
+11. Make diagram import available from Home and the board with Board tools closed. Reuse the existing Mermaid review and validation. Verify cancellation, keyboard focus, opening the imported board and explicit saving on desktop and narrow screens.

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { migrateLegacyBoard, migrateWorkspaceV2, projectBoard, validateWorkspace, addBoard, addMiniBoard, getMiniBoard, getBoardBreadcrumbs, addNote, updateNote, removeNote, updatePlacementShape, removeBoard, removeBoardTree, removePlacementTree, placeCard, updateCard, renameBoard, findCards, findCardPlacements, createMermaidBoard, changeAttachment, MAX_FILE_BYTES } from '../src/workspace.mjs';
+import { migrateLegacyBoard, migrateWorkspaceV2, projectBoard, validateWorkspace, addBoard, addMiniBoard, getMiniBoard, getBoardBreadcrumbs, addNote, updateNote, removeNote, updatePlacementShape, removeBoard, removeBoardTree, removePlacementTree, placeCard, updateCard, renameBoard, setBoardGroup, findCards, findCardPlacements, createMermaidBoard, changeAttachment, MAX_FILE_BYTES } from '../src/workspace.mjs';
 
 const fixture = {
   viewport: { x: 4, y: 5, zoom: 1 },
@@ -139,6 +139,22 @@ test('board rename trims names, preserves the source and rejects invalid changes
   assert.throws(() => renameBoard(before, 'missing', 'Name'));
   assert.throws(() => renameBoard(before, 'board-1', '   '));
   assert.throws(() => renameBoard(before, 'board-1', null));
+});
+
+test('project areas change only the chosen board and preserve its place in the workspace', () => {
+  const base = migrateLegacyBoard(JSON.stringify(fixture));
+  const original = addMiniBoard(base, 'board-1', 'a', 'api', 'API details');
+  const grouped = setBoardGroup(original, 'api', '  Platform  ');
+  const expected = structuredClone(original);
+  expected.boards[1].group = 'Platform';
+  assert.deepEqual(grouped, expected);
+  assert.equal(Object.hasOwn(original.boards[1], 'group'), false);
+  assert.deepEqual(setBoardGroup(grouped, 'api', '  '), original);
+  assert.equal(grouped.boards[1].group, 'Platform');
+  assert.throws(() => setBoardGroup(original, 'missing', 'Team'), /Board not found/);
+  assert.throws(() => setBoardGroup(original, 'board-1', null), /Invalid board project area/);
+  expected.boards[1].group = 7;
+  assert.equal(validateWorkspace(expected), false);
 });
 
 test('board deletion keeps shared and unplaced cards and other boards intact', () => {

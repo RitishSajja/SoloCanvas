@@ -58,16 +58,18 @@ test('corrupt or future workspace never silently falls back to legacy', () => {
  }
 });
 
-test('version 2 workspaces migrate on read and preserve nested links and raw recovery data until save', () => {
+test('version 2 workspaces migrate on read and preserve project areas, nested links and raw recovery data until save', () => {
  const old = JSON.stringify({ version: 2, cards: [{ id: 'card', data: { label: 'API' } }],
    boards: [
-     { id: 'board', title: 'Board', extra: {}, nodes: [{ id: 'node', cardId: 'card', position: { x: 2, y: 3 } }], edges: [] },
+     { id: 'board', title: 'Board', group: 'Platform', extra: {}, nodes: [{ id: 'node', cardId: 'card', position: { x: 2, y: 3 } }], edges: [] },
      { id: 'child', title: 'Child', extra: {}, parentPlacement: { boardId: 'board', nodeId: 'node' }, nodes: [], edges: [] },
    ] });
  const store = memory({ [WORKSPACE_KEY]: old, [BOARD_KEY]: legacy });
  const opened = openWorkspace(store);
  assert.equal(opened.ok, true);
  assert.equal(opened.workspace.version, 3);
+ assert.equal(opened.workspace.boards[0].group, 'Platform');
+ assert.equal(Object.hasOwn(opened.workspace.boards[1], 'group'), false);
  assert.equal(opened.workspace.boards[0].nodes[0].shape, 'pill');
  assert.deepEqual(opened.workspace.boards[0].notes, []);
  assert.deepEqual(opened.workspace.boards[1].parentPlacement, { boardId: 'board', nodeId: 'node' });
@@ -76,6 +78,7 @@ test('version 2 workspaces migrate on read and preserve nested links and raw rec
  assert.equal(saved.ok, true);
  assert.equal(store.getItem(WORKSPACE_BACKUP_KEY), old);
  assert.equal(JSON.parse(store.getItem(WORKSPACE_KEY)).version, 3);
+ assert.equal(openWorkspace(store).workspace.boards[0].group, 'Platform');
  assert.equal(openWorkspace(store).workspace.boards[0].nodes[0].shape, 'pill');
  assert.deepEqual(openWorkspace(store).workspace.boards[1].parentPlacement, { boardId: 'board', nodeId: 'node' });
  assert.equal(store.getItem(BOARD_KEY), legacy);

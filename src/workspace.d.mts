@@ -13,6 +13,7 @@ export type WorkspaceBoard = {
   attachments?: WorkspaceAttachment[];
   id: string;
   title: string;
+  group?: string;
   extra: Record<string, unknown>;
   parentPlacement: { boardId: string; nodeId: string } | null;
   nodes: Placement[];
@@ -39,6 +40,7 @@ export function createMermaidBoard(
 ): { workspace: Workspace; boardId: string };
 export function updateCard(workspace: Workspace, cardId: string, data: Record<string, unknown>): Workspace;
 export function renameBoard(workspace: Workspace, boardId: string, title: string): Workspace;
+export function setBoardGroup(workspace: Workspace, boardId: string, group: string): Workspace;
 export function removeBoard(workspace: Workspace, boardId: string): Workspace;
 export function getBoardTree(workspace: Workspace, boardId: string): WorkspaceBoard[];
 export function removeBoardTree(workspace: Workspace, boardId: string): Workspace;

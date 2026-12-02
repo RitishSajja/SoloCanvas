@@ -1,5 +1,11 @@
 # Agent handoff
 
+## 2026-12-02 UTC — Organize boards by task or team
+
+On `ritishsajja-nested-boards-and-notes`, Codex brought forward the optional board `group` field introduced on main by `4e65274`. Home groups top-level boards by project area. The board switcher includes nested boards under their own areas. Use **Set project area** with Board tools closed. Apply updates the open workspace. Save persists it. Existing v2 and v3 workspaces keep their areas and the first top-level board stays protected. A named area can even be called “Unassigned boards” without hiding the actual unassigned group.
+
+The earlier draft-note checkpoint [a34e251](https://github.com/RitishSajja/SoloCanvas/commit/a34e2510b1cc55625b7901f451b3742e9c51fc15) passed [GitHub Actions](https://github.com/RitishSajja/SoloCanvas/actions/runs/46783372468). Locally the combined changes passed 129 Node tests, 89 development Chromium tests and 26 production Chromium tests before the display-label fix. The development suite skips the pinned renderer when its bundle is absent. After the fix the production build and all three targeted project-area journeys passed, including migration and the name collision. Next, give Home and the board header direct access to reviewed Mermaid import as described in step 11 of the plan.
+
 ## 2026-12-02 UTC — Draft a sticky note from the reviewed board
 
 Codex continued from `0680bd46289769890bb301a874343ab9112e234d` on `ritishsajja-nested-boards-and-notes`. Main remained at `7eb0d8c` and there were no open pull requests. A local MCP host can now request `draft-note` with one nonblank `instruction`. The prompt returns an example for the actual destination board and the exact snapshot loaded at startup. SoloCanvas shows the destination, coordinates and text for review before a user adds or saves the note.

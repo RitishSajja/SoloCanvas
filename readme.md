@@ -230,6 +230,8 @@ On first run, start with an empty workspace or try the example. The example stay
 
 Use the breadcrumbs to return to a parent board with its previous pan, zoom and component selection. Click inside a sticky note to write directly on the canvas. Enter adds another line, and dragging the border moves the note.
 
+Open a board and choose **Set project area** to give it a task or team name. Home groups top-level boards by area. The board switcher also lists mini-boards under their own areas. Clear the field to remove an assignment, and choose **Save workspace** to keep your changes.
+
 The board opens with a full-width canvas. Use the toolbar to switch boards, create a board, add a component or sticky note, or change the selected component’s shape. Choose **Reuse component** to place an existing component without opening the side panel. Open **Board tools** for search, file maps, import suggestions or Mermaid. Close the panel to reclaim the space. On a narrow screen, following a component from the panel returns focus to it on the canvas. Reopening the panel restores your search.
 
 After **Add component**, type its name directly on the card and press Enter. A blank rename keeps the previous title. A card that holds a mini-board is marked **Contains board**. Select a component to see whether Ctrl+Enter will open its existing mini-board or create one. Select a connection to edit its label or remove it from the board toolbar. A file component with imported text has a **View source** control on the card.
@@ -339,7 +341,7 @@ Codex and Copilot take turns on `ritishsajja-nested-boards-and-notes`. At the st
 
 The shared branch includes folder refresh and dependency exploration. The browser journey in `browser/map-refresh.e2e.mjs` checks nested navigation, a binary attachment, a changed import, preserved manual links and two-hop navigation in both directions after save and reload.
 
-The `draft-note` round trip is covered in `browser/spatial-context.e2e.mjs`. It opens a real local MCP connection, prepares a repeatable proposal from the prompt, and verifies cancellation, adding to the intended board, explicit saving and reload. The next shared-branch task is to carry forward the task and team project areas already available on main.
+The `draft-note` round trip is covered in `browser/spatial-context.e2e.mjs`. It opens a real local MCP connection, prepares a repeatable proposal from the prompt, and verifies cancellation, adding to the intended board, explicit saving and reload. Project areas from main are supported on the shared branch. See the latest handoff for verified changes and the next task.
 
 ## 9. License, Release, and Verification
 

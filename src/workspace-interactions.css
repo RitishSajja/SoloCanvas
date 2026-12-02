@@ -77,7 +77,20 @@
 .board-status { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 10px; }
 .board-status p { margin: 0; }
 
-.reuse-component-dialog {
+.workspace-project-area + .workspace-project-area { margin-block-start: 1.5rem; }
+.workspace-project-area > h2 {
+  margin: 0 0 .6rem;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+.board-location { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; }
+.board-location .workspace-breadcrumbs { min-width: 0; }
+.board-location .project-area-trigger { min-height: 28px; padding: 2px 8px; font-size: 13px; }
+.project-area-dialog label { display: grid; gap: .35rem; }
+.project-area-dialog p { margin: 0; overflow-wrap: anywhere; }
+.project-area-dialog input { width: 100%; box-sizing: border-box; }
+
+.board-action-dialog {
   width: min(22rem, calc(100% - 2rem));
   box-sizing: border-box;
   padding: 1.25rem;
@@ -85,12 +98,12 @@
   border-radius: 12px;
   color: var(--ink);
 }
-.reuse-component-dialog::backdrop { background: #17253a75; }
-.reuse-component-dialog form { display: grid; gap: 12px; }
-.reuse-component-dialog h2 { margin: 0; }
+.board-action-dialog::backdrop { background: #17253a75; }
+.board-action-dialog form { display: grid; gap: 12px; }
+.board-action-dialog h2 { margin: 0; }
 .board-commands .reuse-component-dialog label { display: grid; }
 .board-commands .reuse-component-dialog select { width: 100%; max-width: 100%; }
-.reuse-component-dialog .actions { justify-content: flex-end; }
+.board-action-dialog .actions { justify-content: flex-end; }
 
 .workspace-sticky-note textarea {
   display: block;
