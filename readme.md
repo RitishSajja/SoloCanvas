@@ -317,6 +317,8 @@ In a client that supports MCP prompts, select **ask-architecture** and enter a q
 
 #### Review a proposed sticky note
 
+In your MCP client, select **draft-note** and enter an instruction such as “Draft one note near the API that describes its dependency on the store.” Review the instruction and the exported board snapshot before sending them to your chosen model. The prompt includes a JSON example with the destination board ID already filled in. Copy the JSON object from the response.
+
 Select **Review note proposal** in the board toolbar to paste JSON from an assistant or choose a local UTF-8 JSON file up to 64 KiB. Use the destination board ID from the reviewed snapshot. For example:
 
 ```json
@@ -337,7 +339,7 @@ Codex and Copilot take turns on `ritishsajja-nested-boards-and-notes`. At the st
 
 The shared branch includes folder refresh and dependency exploration. The browser journey in `browser/map-refresh.e2e.mjs` checks nested navigation, a binary attachment, a changed import, preserved manual links and two-hop navigation in both directions after save and reload.
 
-Next, let an MCP host request a draft sticky-note proposal for its reviewed snapshot. Supply the board ID and versioned JSON format, then exercise the round trip from a real client to the browser review. Keep creation and saving under the user's control.
+The `draft-note` round trip is covered in `browser/spatial-context.e2e.mjs`. It opens a real local MCP connection, prepares a repeatable proposal from the prompt, and verifies cancellation, adding to the intended board, explicit saving and reload. The next shared-branch task is to carry forward the task and team project areas already available on main.
 
 ## 9. License, Release, and Verification
 

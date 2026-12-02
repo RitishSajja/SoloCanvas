@@ -8,6 +8,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { buildBoardContext } from '../src/spatial-context.mjs';
+import { connectedPlacementContext } from '../src/connected-context.mjs';
+import { MAX_NOTE_PROPOSAL_BYTES, reviewNoteProposal } from '../src/note-proposal.mjs';
 
 const server = fileURLToPath(new URL('../mcp/board-context-server.mjs', import.meta.url));
 const resourceUri = 'solocanvas://board/context';
@@ -101,7 +103,10 @@ test('a stdio client discovers the architecture question prompt and receives the
   await withClient(file, async client => {
     assert.ok(client.getServerCapabilities().prompts);
     const { prompts } = await client.listPrompts();
-    assert.deepEqual(prompts.map(prompt => prompt.name), ['ask-architecture']);
+    assert.deepEqual(prompts.map(prompt => prompt.name), ['ask-architecture', 'draft-note']);
+    assert.deepEqual(prompts[1].arguments.map(({ name, required }) => ({ name, required })), [
+      { name: 'instruction', required: true },
+    ]);
     assert.deepEqual(prompts[0].arguments.map(({ name, required }) => ({ name, required })), [
       { name: 'question', required: true },
     ]);
@@ -117,6 +122,12 @@ test('a stdio client discovers the architecture question prompt and receives the
 
     for (const params of [
       { name: 'unknown-prompt', arguments: { question } },
+      { name: 'draft-note' },
+      { name: 'draft-note', arguments: {} },
+      { name: 'draft-note', arguments: { instruction: 2 } },
+      { name: 'draft-note', arguments: { instruction: ' \t\n' } },
+      { name: 'draft-note', arguments: { question } },
+      { name: 'draft-note', arguments: { instruction: 'Review', boardId: 'override' } },
       { name: 'ask-architecture' },
       { name: 'ask-architecture', arguments: {} },
       { name: 'ask-architecture', arguments: { question: 42 } },
@@ -125,6 +136,62 @@ test('a stdio client discovers the architecture question prompt and receives the
     ]) {
       await assert.rejects(client.getPrompt(params), { code: -32602 });
     }
+  });
+});
+
+for (const kind of ['board', 'region', 'connected-placements']) {
+  test(`draft-note binds an importable example and unchanged instruction to the reviewed ${kind} snapshot`, async t => {
+    const dir = await tempDirectory(t);
+    const file = path.join(dir, 'draft context.json');
+    const context = JSON.parse(exportText('Board used for drafting'));
+    context.board.id = 'nested/"detail"\\📋\nboard';
+    context.board.parentPlacement = { boardId: 'parent', placementId: 'open-detail' };
+    if (kind === 'board') context.scope = { kind: 'board' };
+    const scope = kind === 'connected-placements' ? connectedPlacementContext(context, 'api-here') : context;
+    const raw = JSON.stringify(scope, null, '\t') + '\r\n';
+    await writeFile(file, raw);
+
+    await withClient(file, async client => {
+      await writeFile(file, exportText('Changed on disk'));
+      const instruction = '  Draft a follow-up about Orders API.\nPreserve café.  ';
+      const { messages } = await client.getPrompt({ name: 'draft-note', arguments: { instruction } });
+      assert.deepEqual(messages.map(item => item.role), ['user', 'user', 'user', 'user']);
+      assert.deepEqual(messages.map(item => item.content.type), ['text', 'text', 'text', 'resource']);
+      assert.match(messages[0].content.text, /JSON object/);
+      assert.equal(messages[2].content.text, instruction);
+      assert.deepEqual(messages[3].content.resource, { uri: resourceUri, mimeType: 'application/json', text: raw });
+      const workspace = { boards: [{ id: context.board.id, title: 'Current board name' }] };
+      const { proposal } = reviewNoteProposal(workspace, messages[1].content.text);
+      assert.equal(proposal.boardId, context.board.id);
+      assert.equal(await readSnapshot(client), raw);
+    });
+  });
+}
+
+test('draft-note respects the browser byte limit even for unusually long board IDs', async t => {
+  const dir = await tempDirectory(t);
+  const file = path.join(dir, 'large-id.json');
+  const context = JSON.parse(exportText('Boundary board'));
+  const example = { format: 'solocanvas.note-proposal', version: 1, boardId: '', position: { x: 0, y: 0 }, text: '?' };
+  const bytesLeft = MAX_NOTE_PROPOSAL_BYTES - Buffer.byteLength(JSON.stringify(example));
+  const boardId = '界'.repeat(Math.floor(bytesLeft / 3)) + 'a'.repeat(bytesLeft % 3);
+  const params = { name: 'draft-note', arguments: { instruction: 'Draft a note.' } };
+  context.board.id = boardId;
+  await writeFile(file, JSON.stringify(context));
+  await withClient(file, async client => {
+    const { messages } = await client.getPrompt(params);
+    assert.equal(Buffer.byteLength(messages[1].content.text), MAX_NOTE_PROPOSAL_BYTES);
+    assert.equal(reviewNoteProposal({ boards: [context.board] }, messages[1].content.text).proposal.boardId, boardId);
+  });
+
+  context.board.id += 'a';
+  const raw = JSON.stringify(context);
+  await writeFile(file, raw);
+  await withClient(file, async client => {
+    await assert.rejects(client.getPrompt(params), { code: -32000, message: /cannot fit in a 64 KiB/ });
+    assert.equal(await readSnapshot(client), raw);
+    const { messages } = await client.getPrompt({ name: 'ask-architecture', arguments: { question: 'Inspect this board.' } });
+    assert.equal(messages[1].content.resource.text, raw);
   });
 });
 

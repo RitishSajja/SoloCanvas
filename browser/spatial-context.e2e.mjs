@@ -62,6 +62,21 @@ async function expectDownloadedPreview(page, preview) {
   expect(await readFile(await file.path())).toEqual(Buffer.from(displayed, 'utf8'));
 }
 
+async function withDownloadedContextClient(page, inspect) {
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download context JSON' }).click();
+  const file = await download;
+  const server = fileURLToPath(new URL('../mcp/board-context-server.mjs', import.meta.url));
+  const transport = new StdioClientTransport({ command: process.execPath, args: [server, await file.path()] });
+  const client = new Client({ name: 'solocanvas-browser-check', version: '1.0.0' });
+  try {
+    await client.connect(transport);
+    return await inspect(client);
+  } finally {
+    await client.close();
+  }
+}
+
 test('a local MCP client reads exactly the connected board export downloaded in Chromium', async ({ page }) => {
   await openServices(page);
   const preview = await openContext(page);
@@ -78,14 +93,7 @@ test('a local MCP client reads exactly the connected board export downloaded in 
   await page.getByRole('textbox', { name: 'Architecture question', exact: true }).fill(question);
   const reviewed = await page.getByRole('textbox', { name: 'Question and context' }).inputValue();
 
-  const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Download context JSON' }).click();
-  const file = await download;
-  const server = fileURLToPath(new URL('../mcp/board-context-server.mjs', import.meta.url));
-  const transport = new StdioClientTransport({ command: process.execPath, args: [server, await file.path()] });
-  const client = new Client({ name: 'solocanvas-browser-check', version: '1.0.0' });
-  try {
-    await client.connect(transport);
+  await withDownloadedContextClient(page, async client => {
     const { resources } = await client.listResources();
     expect(resources.map(item => item.uri)).toEqual(['solocanvas://board/context']);
     const { contents } = await client.readResource({ uri: resources[0].uri });
@@ -93,9 +101,72 @@ test('a local MCP client reads exactly the connected board export downloaded in 
     const { messages } = await client.getPrompt({ name: 'ask-architecture', arguments: { question } });
     expect(messages.map(item => item.content.type)).toEqual(['text', 'resource']);
     expect(`Question\n${messages[0].content.text}\n\nBoard context\n${messages[1].content.resource.text}`).toBe(reviewed);
-  } finally {
-    await client.close();
+  });
+});
+
+test('a local MCP host drafts a note for a nested board that can be reviewed, canceled and explicitly saved', async ({ page }) => {
+  await openServices(page);
+  await page.getByRole('button', { name: 'Add sticky note' }).click();
+  const stickies = page.getByRole('textbox', { name: 'Sticky note text' });
+  await stickies.fill(note);
+  const preview = await openContext(page);
+  const displayed = await preview.inputValue();
+  const instruction = 'Draft an ownership question beside the API gateway.';
+  const proposal = await withDownloadedContextClient(page, async client => {
+    const { messages } = await client.getPrompt({ name: 'draft-note', arguments: { instruction } });
+    const content = messages.map(message => message.content);
+    expect(content).toContainEqual({ type: 'text', text: instruction });
+    const resource = content.find(item => item.type === 'resource').resource;
+    expect(resource.text).toBe(displayed);
+    expect(resource.text).not.toContain(note);
+    const context = JSON.parse(resource.text);
+    const example = JSON.parse(content.find(item => item.type === 'text' && item.text.trimStart().startsWith('{')).text);
+    expect(example.boardId).toBe(context.board.id);
+
+    // A deterministic host response uses the actual prompt template and its reviewed gateway placement.
+    const api = context.placements.find(item => item.id === 'api');
+    const gateway = context.components.find(item => item.id === api.componentId);
+    return { ...example, text: `Who owns ${gateway.label} (${gateway.path})?`,
+      position: { x: api.position.x, y: api.position.y - 160 } };
+  });
+
+  await page.getByRole('button', { name: 'Close board tools' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Review note proposal' });
+  async function review() {
+    await page.getByRole('button', { name: 'Review note proposal', exact: true }).click();
+    await dialog.getByRole('textbox', { name: 'Proposal JSON', exact: true }).fill(JSON.stringify(proposal));
+    await dialog.getByRole('button', { name: 'Preview proposal' }).click();
+    await expect(dialog.getByRole('region', { name: 'Proposed sticky note' }).locator('dd')).toHaveText([
+      'Service map', 'services', '-300', '-180', 'Who owns Gateway Δ (src/api.ts)?',
+    ]);
   }
+  await review();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(stickies).toHaveCount(1);
+  await expect(stickies).toHaveValue(note);
+
+  const board = page.getByLabel('Current board');
+  await board.selectOption('project');
+  await review();
+  await dialog.getByRole('button', { name: 'Add sticky note' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(board).toHaveValue('project');
+  await expect(stickies).toHaveCount(0);
+  expect(await page.evaluate(key => localStorage.getItem(key), key)).toBe(original);
+  await page.getByRole('button', { name: 'Save workspace' }).click();
+  await expect(page.getByRole('status')).toContainText('Workspace saved');
+  await page.reload();
+  await page.getByRole('button', { name: 'Open board Project' }).click();
+  await page.getByRole('article', { name: 'Component Services', exact: true }).press('Control+Enter');
+  await expect(stickies).toHaveCount(2);
+  const saved = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), key);
+  const services = saved.boards.find(item => item.id === 'services');
+  expect(services.notes).toEqual([
+    expect.objectContaining({ text: note }),
+    { id: expect.any(String), position: proposal.position, text: proposal.text },
+  ]);
+  expect(saved.cards).toEqual(JSON.parse(original).cards);
+  expect(services.edges).toEqual(JSON.parse(original).boards[1].edges);
 });
 
 test('preview and download one nested board from a legacy workspace before explicit save', async ({ page }) => {

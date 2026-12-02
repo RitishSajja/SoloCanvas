@@ -1,5 +1,11 @@
 # Agent handoff
 
+## 2026-12-02 UTC — Draft a sticky note from the reviewed board
+
+Codex continued from `0680bd46289769890bb301a874343ab9112e234d` on `ritishsajja-nested-boards-and-notes`. Main remained at `7eb0d8c` and there were no open pull requests. A local MCP host can now request `draft-note` with one nonblank `instruction`. The prompt returns an example for the actual destination board and the exact snapshot loaded at startup. SoloCanvas shows the destination, coordinates and text for review before a user adds or saves the note.
+
+Verification passed all 7 MCP Node tests and both focused Chromium integration journeys. The tests connect the official SDK client and use a deterministic host response. Live model output was outside this check. Next, bring the existing project area field from main into the shared branch’s Home and board switcher, then verify the combined build and saved workspace journey.
+
 ## 2026-11-30 UTC — Verified shared branch and local preview
 
 [Feature commit b67f2d4](https://github.com/RitishSajja/SoloCanvas/commit/b67f2d4eec8b89bfe303030ebb3ca575c7492500) passed [GitHub Actions](https://github.com/RitishSajja/SoloCanvas/actions/runs/46476139601), including the unit tests, production build, both Chromium suites and pinned Mermaid renderer. The existing local Copilot preview was fast-forwarded to the same commit and rebuilt. Its three production proposal journeys passed against that local build.
