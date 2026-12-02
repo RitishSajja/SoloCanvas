@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { ReactFlow, ReactFlowProvider, Background, Controls, Handle, Position, type Node as FlowNode, type NodeChange, type NodeProps, type EdgeChange, type Connection, type ReactFlowInstance } from '@xyflow/react';
 import { addBoard, addMiniBoard, addNote, createMermaidBoard, placeCard, projectBoard, updateCard, updateNote, removeNote, updatePlacementShape, renameBoard, setBoardGroup, removeBoardTree, removePlacementTree, getMiniBoard, getBoardBreadcrumbs, findCards, findCardPlacements, type ComponentShape, type Workspace } from './workspace.mjs';
 import { openWorkspace, parseWorkspace, writeWorkspaceLocked, type WorkspaceSnapshot } from './workspace-storage.mjs';
@@ -15,6 +15,7 @@ import EditCard from './EditCard';
 import BoardNameEditor from './BoardNameEditor';
 import ProjectAreaEditor, { boardsByArea } from './ProjectArea';
 import NoteProposalReview from './NoteProposalReview';
+import MermaidImportForm from './MermaidImportForm';
 import { buildComponentSummaries, ComponentDetails, FileSource, type ComponentSummary } from './component-summary';
 import FileAttachments from './FileAttachments';
 import RefreshCodeMap from './RefreshCodeMap';
@@ -111,6 +112,19 @@ export default function WorkspacePilot({ onClose, initialWorkspace, initialMessa
   const [mermaidPreview, setMermaidPreview] = useState<{ diagram: MermaidImportDiagram; version: number } | null>(null);
   const [mermaidBoardTitle, setMermaidBoardTitle] = useState('Imported Mermaid diagram');
   const [mermaidError, setMermaidError] = useState('');
+  const [mermaidDialogOpen, setMermaidDialogOpen] = useState(false);
+  const mermaidDialog = useRef<HTMLDialogElement>(null);
+  const importMenuSummary = useRef<HTMLElement>(null);
+  const boardSwitcher = useRef<HTMLSelectElement>(null);
+  const mermaidRead = useRef<symbol | null>(null);
+  useLayoutEffect(() => {
+    const dialog = mermaidDialog.current;
+    if (mermaidDialogOpen && dialog && !dialog.open) {
+      dialog.returnValue = '';
+      dialog.showModal();
+      dialog.querySelector('textarea')?.focus({ preventScroll: true });
+    }
+  }, [mermaidDialogOpen]);
   const analysisTask = useRef<ReturnType<typeof startDependencyAnalysis> | null>(null);
   const [selectedSuggestions, setSelectedSuggestions] = useState<Set<string>>(() => new Set());
   const [candidateChoices, setCandidateChoices] = useState<Record<number, string>>({});
@@ -161,9 +175,6 @@ export default function WorkspacePilot({ onClose, initialWorkspace, initialMessa
     return [{ sourceNodeId: item.sourceNodeId, targetNodeId: candidate.targetNodeId, sourcePath: item.path,
       targetPath: candidate.targetPath, specifier: item.specifier, line: item.line, importKind: item.importKind }];
   }) : [];
-  const mermaidLabels = mermaidPreview
-    ? new Map(mermaidPreview.diagram.nodes.map(item => [item.id, item.label]))
-    : null;
   useEffect(() => {
     if (!navigation || !flow || navigation.boardId !== boardId) return;
     const id = `component:${navigation.nodeId}`;
@@ -507,11 +518,19 @@ export default function WorkspacePilot({ onClose, initialWorkspace, initialMessa
       setMessage(error instanceof Error ? error.message : 'Mermaid export failed.');
     }
   };
+  function closeMermaidDialog(result = '') {
+    if (mermaidRead.current) {
+      mermaidRead.current = null;
+      inFlight.current = false;
+      setBusy(false);
+    }
+    mermaidDialog.current?.close(result);
+  }
   const selectMermaidFile = async (event: ChangeEvent<HTMLInputElement>) => {
     const input = event.currentTarget;
     const file = input.files?.[0];
     input.value = '';
-    if (!file) return;
+    if (!file || inFlight.current) return;
     setMermaidError('');
     setMermaidPreview(null);
     if (file.size > MAX_MERMAID_IMPORT_BYTES) {
@@ -519,17 +538,28 @@ export default function WorkspacePilot({ onClose, initialWorkspace, initialMessa
       return;
     }
     const version = editVersion.current;
+    const attempt = Symbol();
+    mermaidRead.current = attempt;
     inFlight.current = true; setBusy(true);
     try {
       const text = await file.text();
+      if (mermaidRead.current !== attempt) return;
       if (version !== editVersion.current) {
         setMermaidError('The workspace changed while reading the file. Your edits were kept; select the file again.');
         return;
       }
       setMermaidText(text); setMermaidFileName(file.name);
     } catch (error) {
-      setMermaidError(error instanceof Error ? `Import failed: ${error.message}` : 'Import failed: the file could not be read.');
-    } finally { inFlight.current = false; setBusy(false); }
+      if (mermaidRead.current === attempt) {
+        setMermaidError(error instanceof Error ? `Import failed: ${error.message}` : 'Import failed: the file could not be read.');
+      }
+    } finally {
+      if (mermaidRead.current === attempt) {
+        mermaidRead.current = null;
+        inFlight.current = false;
+        setBusy(false);
+      }
+    }
   };
   const previewMermaid = () => {
     if (!workspace || !mermaidText) return;
@@ -556,7 +586,9 @@ export default function WorkspacePilot({ onClose, initialWorkspace, initialMessa
     if (!window.confirm('Create a separate board from this preview? Existing boards and unsaved edits will be kept. Nothing is saved until you select Save workspace.')) return;
     try {
       const result = createMermaidBoard(workspace, mermaidBoardTitle, mermaidPreview.diagram);
-      changed(result.workspace); setBoardId(result.boardId); setSelectedNode(''); setSelectedEdge('');
+      changed(result.workspace);
+      openBoard(result.boardId);
+      if (mermaidDialogOpen) closeMermaidDialog('created');
       setMermaidPreview(null); setMermaidError('');
       setMessage('Mermaid board created. Select Save workspace to keep it on this device.');
     } catch (error) {
@@ -650,16 +682,41 @@ export default function WorkspacePilot({ onClose, initialWorkspace, initialMessa
     </article>)}</div>;
   }
 
+  const mermaidForm = <MermaidImportForm text={mermaidText} fileName={mermaidFileName} title={mermaidBoardTitle}
+    error={mermaidError} busy={busy} preview={mermaidPreview} revision={editVersion.current}
+    onFile={selectMermaidFile} onTitle={setMermaidBoardTitle} onText={value => {
+      setMermaidText(value); setMermaidFileName(''); setMermaidPreview(null); setMermaidError('');
+    }} onPreview={previewMermaid} onCreate={createBoardFromMermaid} onCancelPreview={() => setMermaidPreview(null)}
+    inDialog={mermaidDialogOpen} />;
+
   return <main className="workspace-app">
     <header className="workspace-header"><div className="workspace-brand"><span className="workspace-brand-mark" aria-hidden="true">S</span><div><strong>SoloCanvas</strong><small>Project workspace</small></div></div><div className="actions">
       {onClose && <button onClick={close}>Back to board</button>}
       {attachmentControls('workspace', '', workspace?.attachments)}
       {workspaceView === 'board' && board && attachmentControls('board', board.id, board.attachments)}
-      <details className="workspace-header-tools"><summary>Import / export</summary><div>
-        <button onClick={exportWorkspace} disabled={!workspace}>Export workspace</button><button onClick={exportMermaid} disabled={!board}>Export board as Mermaid</button><label className="import-button">Import workspace<input type="file" accept=".json,application/json" aria-label="Import workspace" onChange={importWorkspace} disabled={!snapshot || busy} /></label>
+      <details className="workspace-header-tools"><summary ref={importMenuSummary}>Import / export</summary><div>
+        <button onClick={exportWorkspace} disabled={!workspace}>Export workspace</button>
+        <button type="button" aria-haspopup="dialog" disabled={!workspace || busy} onClick={event => {
+          const menu = event.currentTarget.closest('details');
+          if (menu) menu.open = false;
+          setMermaidDialogOpen(true);
+        }}>Import Mermaid diagram</button>
+        <button onClick={exportMermaid} disabled={!board}>Export board as Mermaid</button><label className="import-button">Import workspace<input type="file" accept=".json,application/json" aria-label="Import workspace" onChange={importWorkspace} disabled={!snapshot || busy} /></label>
       </div></details>
       <button className="primary" onClick={save} disabled={!workspace || !snapshot || busy}>Save workspace</button>
     </div></header>
+    <dialog ref={mermaidDialog} className="board-action-dialog mermaid-import-dialog" aria-label="Import Mermaid diagram"
+      onCancel={event => { event.preventDefault(); closeMermaidDialog(); }}
+      onClose={event => {
+        setMermaidDialogOpen(false);
+        const target = event.currentTarget.returnValue === 'created' ? boardSwitcher.current : importMenuSummary.current;
+        target?.focus({ preventScroll: true });
+      }}>
+      {mermaidDialogOpen && <>
+        {mermaidForm}
+        <div className="actions"><button type="button" onClick={() => closeMermaidDialog()}>Cancel</button></div>
+      </>}
+    </dialog>
     {workspaceView === 'overview' ? <section className="workspace-overview" aria-label="Workspace overview">
       <div className="workspace-overview-hero"><div><p className="workspace-eyebrow">YOUR PROJECT, ORGANIZED</p><h1>Pick up where your ideas live.</h1><p>Boards hold components, notes, and the work nested inside each placement.</p></div><button className="primary" onClick={createBoard} disabled={!workspace}>Create a board</button></div>
       <div className="workspace-overview-heading"><h2>Top-level boards</h2><span>{topLevelBoards.length} board(s)</span></div>
@@ -696,7 +753,7 @@ export default function WorkspacePilot({ onClose, initialWorkspace, initialMessa
           {boardDeleteControl(board.id)}
         </div>}
         {workspace && <div className="board-commands">
-          <label className="board-choice">Switch board<select aria-label="Current board" value={boardId} onChange={event => openBoard(event.target.value)}>
+          <label className="board-choice">Switch board<select ref={boardSwitcher} aria-label="Current board" value={boardId} onChange={event => openBoard(event.target.value)}>
             {boardAreas.map(([area, boards]) => {
               const options = boards.map(item => <option key={item.id} value={item.id}>{item.title}</option>);
               return area || boardAreas.length > 1
@@ -780,29 +837,7 @@ export default function WorkspacePilot({ onClose, initialWorkspace, initialMessa
             onApply={next => { changed(next); setMessage('Code map refreshed. Select Save workspace to keep these changes.'); }} />}
           <details className="workspace-tool">
           <summary>Mermaid import</summary>
-          <section aria-label="Import Mermaid diagram">
-            <h2>Import Mermaid diagram</h2>
-            <p>Paste a SoloCanvas Mermaid export or choose a local text file (up to 5 MiB). Only the exact escaped <code>flowchart LR</code> format exported by SoloCanvas is accepted. Import creates a new board with separate components; it does not render Mermaid or run directives. Review the preview before creating the board. Nothing is saved until you select Save workspace.</p>
-            <label>Choose Mermaid text file<input type="file" accept=".mmd,.mermaid,.txt,text/plain" aria-label="Choose Mermaid file" onChange={selectMermaidFile} disabled={busy} /></label>
-            {mermaidFileName && <p>Loaded {mermaidFileName}. Edit the text below or preview it.</p>}
-            <label>Mermaid flowchart<textarea aria-label="Mermaid flowchart" rows={8} maxLength={MAX_MERMAID_IMPORT_BYTES} value={mermaidText} disabled={busy} onChange={event => {
-              setMermaidText(event.target.value); setMermaidFileName(''); setMermaidPreview(null); setMermaidError('');
-            }} /></label>
-            <button onClick={previewMermaid} disabled={busy || !mermaidText}>Preview Mermaid import</button>
-            {mermaidError && <p role="alert">{mermaidError}</p>}
-            {mermaidPreview && <>
-              {mermaidPreview.version !== editVersion.current
-                ? <p role="alert">Workspace changed after preview. Preview the diagram again before creating a board.</p>
-                : <>
-                  <p>{mermaidPreview.diagram.nodes.length} component(s) and {mermaidPreview.diagram.edges.length} relationship(s) will be imported. Layout and shared-card identity are not preserved.</p>
-                  <details><summary>Review components</summary><ol>{mermaidPreview.diagram.nodes.map(item => <li key={item.id}>{item.label || 'Untitled'}</li>)}</ol></details>
-                  <details><summary>Review relationships</summary><ol>{mermaidPreview.diagram.edges.map((item, index) => <li key={index}>{mermaidLabels?.get(item.source)} → {mermaidLabels?.get(item.target)}{item.label ? ` — ${item.label}` : ''}</li>)}</ol></details>
-                  <label>New board name<input aria-label="New Mermaid board name" value={mermaidBoardTitle} onChange={event => setMermaidBoardTitle(event.target.value)} /></label>
-                  <button onClick={createBoardFromMermaid} disabled={busy || !mermaidBoardTitle.trim()}>Create new board from preview</button>
-                  <button onClick={() => setMermaidPreview(null)} disabled={busy}>Cancel preview</button>
-                </>}
-            </>}
-          </section>
+          {!mermaidDialogOpen && mermaidForm}
           </details>
           <details className="workspace-tool">
           <summary>Import relationships</summary>

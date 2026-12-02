@@ -1,5 +1,13 @@
 # Agent handoff
 
+## 2026-12-02 UTC — Import Mermaid diagrams directly from Home or a board
+
+Codex resumed `ritishsajja-nested-boards-and-notes` at [1303479](https://github.com/RitishSajja/SoloCanvas/commit/13034790a7219ee765a2474fa6da466be2ed28c6). Its [GitHub Actions run](https://github.com/RitishSajja/SoloCanvas/actions/runs/46783963012) passed. Main was `7eb0d8c`, context review was `18b78a3`, and Pages preparation was `f303ab8`. There were no open pull requests.
+
+Home and the board header now offer **Import / export → Import Mermaid diagram**. Both this dialog and Board tools use the existing parser and review. A confirmed diagram opens as a new board and keeps edits to the original. Cancel restores keyboard focus to the header menu. Cancelling a pending file read prevents the old result from replacing a new draft. Save workspace is required for persistence.
+
+Local verification passed 129 Node tests, the production build, 93 development Chromium cases and 30 production Chromium cases. The development run skipped the renderer case that requires the isolated Mermaid bundle used by CI. New cases cover Home, a narrow board, cancelled file reads and saving the original and imported boards together. The next increment is step 12 of the plan: reuse file-map review from the same menu, including local folders, source opt-in and cancellation.
+
 ## 2026-12-02 UTC — Organize boards by task or team
 
 On `ritishsajja-nested-boards-and-notes`, Codex brought forward the optional board `group` field introduced on main by `4e65274`. Home groups top-level boards by project area. The board switcher includes nested boards under their own areas. Use **Set project area** with Board tools closed. Apply updates the open workspace. Save persists it. Existing v2 and v3 workspaces keep their areas and the first top-level board stays protected. A named area can even be called “Unassigned boards” without hiding the actual unassigned group.

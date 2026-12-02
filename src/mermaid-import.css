@@ -1,0 +1,10 @@
+.mermaid-import-dialog {
+  width: min(36rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.mermaid-import-dialog section > * + * { margin-top: .8rem; }
+.mermaid-import-dialog label { min-width: 0; }
+.mermaid-import-dialog textarea { font-family: monospace; }
+.mermaid-import-dialog .actions { margin-top: 1rem; }
