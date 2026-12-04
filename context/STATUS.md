@@ -1,5 +1,13 @@
 # Agent handoff
 
+## 2026-12-04 UTC — Refresh a code map with Board tools closed
+
+Codex continued from [the direct map import](https://github.com/RitishSajja/SoloCanvas/commit/2c5a5670416ded29706d5a1da4804ba060cb9dc4) on `ritishsajja-nested-boards-and-notes`. That checkpoint passed [GitHub Actions](https://github.com/RitishSajja/SoloCanvas/actions/runs/47248882781). On an open map, choose **Import / export → Refresh code map**. The command recognizes older maps with file placements and maps with a retained folder. Review the paths, opt into source text if needed, choose the changes to apply, then save explicitly. Cancelling a pending read or analysis discards its results. The Home import dialog now closes when the new board opens so Save remains accessible.
+
+The production build, 130 unit tests, 99 development Chromium tests and 36 production Chromium tests passed. The development suite skipped the renderer case run separately in CI. The rebuilt production app also passed the README walkthrough from a blank workspace. Two TypeScript paths were mapped with source off and one generated file was excluded. Refresh added the two selected sources and one reviewed import. After a rename, save and reload, the board still had both components and the import. A downloaded Mermaid file reimported into a separate board with both names and the relationship. A fresh browser profile prompted for confirmation on first save.
+
+The local Option D prototype now covers milestones 1–6 and all 13 code-map priorities. The next agent should check this commit’s GitHub Actions run, the latest branch heads and any new requirements. Milestone 7 is a product decision. Desktop access would address repeated folder selection, sync would address moving a workspace between devices, and read-only publishing would address sharing a view that recipients can open by link. Record which of these use cases the owner wants to prioritize before starting an implementation.
+
 ## 2026-12-02 UTC — Start a code map directly from Home or a board
 
 Codex continued from the [touch-selection checkpoint](https://github.com/RitishSajja/SoloCanvas/commit/6d52ffaaa6b4fea64bc5a3f54090e1db238eb8dc) on `ritishsajja-nested-boards-and-notes`. Choose **Import / export → Create code map from files** to review selected files or a folder. Each direct import starts with paths and file metadata. Source text requires explicit opt-in. The new board opens after confirmation, and the board shows which source files were skipped and why. Save workspace persists the result. Cancelling discards late source reads and leaves an existing board and its unsaved edits intact.

@@ -64,7 +64,7 @@ test('refresh a saved nested code map, review import evidence, and explore acros
     await getBytes();
     await files.locator('summary').click();
     await page.getByRole('button', { name: 'Board tools', exact: true }).click();
-    await page.getByText('Refresh code map', { exact: true }).click();
+    await page.getByRole('complementary', { name: 'Board tools' }).getByText('Refresh code map', { exact: true }).click();
     await page.getByLabel('Refresh folder').setInputFiles(folder);
     await page.getByLabel('Read source text for refresh').check();
     await page.getByRole('button', { name: 'Preview file changes' }).click();

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { partitionSelectedFiles, readSelectedSources, selectedFileDetails } from './file-map.mjs';
 import { applyMapRefresh, mapRefreshContents, previewMapRefresh, type MapFileChange } from './map-refresh.mjs';
 import { applyDependencyRefresh, prepareRefreshAnalysis, previewDependencyRefresh, type DependencyChange } from './refresh-dependencies.mjs';
@@ -9,6 +9,7 @@ type Props = {
   workspace: Workspace;
   boardId: string;
   revision: number;
+  inDialog?: boolean;
   isCurrent: (revision: number) => boolean;
   onApply: (next: Workspace) => void;
 };
@@ -31,7 +32,7 @@ function toggleSelection(current: string[], key: string) {
   return current.includes(key) ? current.filter(item => item !== key) : [...current, key];
 }
 
-export default function RefreshCodeMap({ workspace, boardId, revision, isCurrent, onApply }: Props) {
+export default function RefreshCodeMap({ workspace, boardId, revision, isCurrent, onApply, inDialog = false }: Props) {
   const [files, setFiles] = useState<File[]>([]);
   const [readSource, setReadSource] = useState(false);
   const [excludeGenerated, setExcludeGenerated] = useState(true);
@@ -42,16 +43,19 @@ export default function RefreshCodeMap({ workspace, boardId, revision, isCurrent
   const [working, setWorking] = useState('');
   const [error, setError] = useState('');
   const operation = useRef(0);
+  const sourceRead = useRef<AbortController | null>(null);
   const analysis = useRef<ReturnType<typeof startDependencyAnalysis> | null>(null);
-  useEffect(() => () => {
+  const stopWork = useCallback(() => {
     operation.current++;
-    analysis.current?.cancel();
-  }, []);
-
-  function clearReview() {
-    operation.current++;
+    sourceRead.current?.abort();
+    sourceRead.current = null;
     analysis.current?.cancel();
     analysis.current = null;
+  }, []);
+  useEffect(() => stopWork, [stopWork]);
+
+  function clearReview() {
+    stopWork();
     setWorking('');
     setPreview(null);
     setSelectedPaths([]);
@@ -63,12 +67,14 @@ export default function RefreshCodeMap({ workspace, boardId, revision, isCurrent
   async function previewFiles() {
     clearReview();
     const ticket = operation.current;
+    const controller = new AbortController();
+    sourceRead.current = controller;
     setWorking('Reading folder…');
     try {
       const { retained } = partitionSelectedFiles(files, excludeGenerated);
       const paths = files.map(file => file.webkitRelativePath);
       const source = readSource && retained.length
-        ? await readSelectedSources(retained.map(file => ({ path: file.webkitRelativePath, file })))
+        ? await readSelectedSources(retained.map(file => ({ path: file.webkitRelativePath, file })), controller.signal)
         : { contents: new Map<string, string>(), skipped: [] };
       if (operation.current !== ticket) return;
       if (!isCurrent(revision)) throw new Error(staleMessage);
@@ -77,7 +83,7 @@ export default function RefreshCodeMap({ workspace, boardId, revision, isCurrent
     } catch (cause) {
       if (operation.current === ticket) setError(cause instanceof Error ? cause.message : 'Could not preview the folder.');
     } finally {
-      if (operation.current === ticket) setWorking('');
+      if (operation.current === ticket) { sourceRead.current = null; setWorking(''); }
     }
   }
 
@@ -123,9 +129,7 @@ export default function RefreshCodeMap({ workspace, boardId, revision, isCurrent
   }
 
   const stale = preview !== null && preview.revision !== revision;
-  return <details className="workspace-tool">
-    <summary>Refresh code map</summary>
-    <section aria-label="Refresh code map">
+  const review = <section aria-label="Refresh code map">
       <p>Reselect this map’s project folder to compare paths, file sizes and modification times. Missing files keep their placements, notes and connections.</p>
       <label>Refresh folder<input type="file" multiple {...{ webkitdirectory: '' }} aria-label="Refresh folder"
         onChange={event => {
@@ -176,7 +180,11 @@ export default function RefreshCodeMap({ workspace, boardId, revision, isCurrent
         </>}
         <button disabled={!!working || (!selectedPaths.length && !selectedLinks.length)} onClick={apply}>Apply selected changes</button>
       </>}
-      {(working || preview) && <button onClick={clearReview}>Cancel refresh</button>}
-    </section>
+      {!inDialog && (working || preview) && <button onClick={clearReview}>Cancel refresh</button>}
+    </section>;
+  if (inDialog) return review;
+  return <details className="workspace-tool">
+    <summary>Refresh code map</summary>
+    {review}
   </details>;
 }

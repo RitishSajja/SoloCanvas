@@ -1,6 +1,7 @@
 import type { FileDetails, Workspace } from './workspace.mjs';
 export const MAX_MAP_FILES: number;
 export function isGeneratedFolderPath(relative: string): boolean;
+export function isValidFilePath(path: unknown): path is string;
 export function validateFilePaths(paths: string[]): string[];
 export function getFileDetails(file: unknown): FileDetails | undefined;
 export function selectedFileDetails(files: File[]): Map<string, FileDetails>;

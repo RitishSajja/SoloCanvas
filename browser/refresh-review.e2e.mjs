@@ -30,7 +30,7 @@ async function seedMap(page, workspace) {
 async function openRefresh(page) {
   await page.getByRole('button', { name: 'Open board Project map' }).click();
   await page.getByRole('button', { name: 'Board tools', exact: true }).click();
-  await page.getByText('Refresh code map', { exact: true }).click();
+  await page.getByRole('complementary', { name: 'Board tools' }).getByText('Refresh code map', { exact: true }).click();
   return page.getByRole('region', { name: 'Refresh code map' });
 }
 

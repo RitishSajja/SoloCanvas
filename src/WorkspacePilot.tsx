@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent
 import { ReactFlow, ReactFlowProvider, Background, Controls, Handle, Position, type Node as FlowNode, type NodeChange, type NodeProps, type EdgeChange, type Connection, type ReactFlowInstance } from '@xyflow/react';
 import { addBoard, addMiniBoard, addNote, createMermaidBoard, placeCard, projectBoard, updateCard, updateNote, removeNote, updatePlacementShape, renameBoard, setBoardGroup, removeBoardTree, removePlacementTree, getMiniBoard, getBoardBreadcrumbs, findCards, findCardPlacements, type ComponentShape, type Workspace } from './workspace.mjs';
 import { openWorkspace, parseWorkspace, writeWorkspaceLocked, type WorkspaceSnapshot } from './workspace-storage.mjs';
-import { createFileMap, readSelectedSources, selectedFileDetails } from './file-map.mjs';
+import { createFileMap, isValidFilePath, readSelectedSources, selectedFileDetails } from './file-map.mjs';
 import { exportBoardMermaid } from './mermaid-export.mjs';
 import { MAX_MERMAID_IMPORT_BYTES, parseMermaidFlowchart, type MermaidImportDiagram } from './mermaid-import.mjs';
 import type { Suggestion, Diagnostic } from './dependency-map.mjs';
@@ -108,7 +108,8 @@ export default function WorkspacePilot({ onClose, initialWorkspace, initialMessa
   const [mermaidPreview, setMermaidPreview] = useState<{ diagram: MermaidImportDiagram; version: number } | null>(null);
   const [mermaidBoardTitle, setMermaidBoardTitle] = useState('Imported Mermaid diagram');
   const [mermaidError, setMermaidError] = useState('');
-  const [importKind, setImportKind] = useState<'mermaid' | 'file-map' | null>(null);
+  const [importKind, setImportKind] = useState<'mermaid' | 'file-map' | { refreshBoardId: string } | null>(null);
+  const refreshBoardId = typeof importKind === 'object' && importKind ? importKind.refreshBoardId : null;
   const importDialog = useRef<HTMLDialogElement>(null);
   const importMenuSummary = useRef<HTMLElement>(null);
   const boardSwitcher = useRef<HTMLSelectElement>(null);
@@ -124,6 +125,11 @@ export default function WorkspacePilot({ onClose, initialWorkspace, initialMessa
       dialog.querySelector<HTMLElement>(field)?.focus({ preventScroll: true });
     }
   }, [importKind]);
+  useLayoutEffect(() => {
+    if (refreshBoardId !== null && (boardId !== refreshBoardId || workspaceView !== 'board')) {
+      importDialog.current?.close();
+    }
+  }, [refreshBoardId, boardId, workspaceView]);
   const analysisTask = useRef<ReturnType<typeof startDependencyAnalysis> | null>(null);
   const [selectedSuggestions, setSelectedSuggestions] = useState<Set<string>>(() => new Set());
   const [candidateChoices, setCandidateChoices] = useState<Record<number, string>>({});
@@ -520,7 +526,7 @@ export default function WorkspacePilot({ onClose, initialWorkspace, initialMessa
     inFlight.current = false;
     setBusy(false);
   }
-  function openImportDialog(kind: 'file-map' | 'mermaid') {
+  function openImportDialog(kind: NonNullable<typeof importKind>) {
     const menu = importMenuSummary.current?.closest('details');
     if (menu) menu.open = false;
     setImportKind(kind);
@@ -530,6 +536,7 @@ export default function WorkspacePilot({ onClose, initialWorkspace, initialMessa
       importRead.current.abort();
       finishImportRead(importRead.current);
     }
+    if (refreshBoardId !== null) setImportKind(null);
     importDialog.current?.close(result);
   }
   const selectMermaidFile = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -684,6 +691,20 @@ export default function WorkspacePilot({ onClose, initialWorkspace, initialMessa
     </article>)}</div>;
   }
 
+  const openMap = workspaceView === 'board' && board && (board.fileMapFolder || board.nodes.some(node => {
+    const data = cardsById.get(node.cardId)?.data;
+    return data?.kind === 'file' && isValidFilePath(data.path);
+  })) ? board : null;
+  function refreshForm(inDialog: boolean) {
+    if (!workspace || !openMap) return null;
+    return <RefreshCodeMap key={openMap.id} workspace={workspace} boardId={openMap.id} revision={editVersion.current}
+      inDialog={inDialog} isCurrent={revision => editVersion.current === revision && currentBoardId.current === openMap.id}
+      onApply={next => {
+        changed(next);
+        setMessage('Code map refreshed. Select Save workspace to keep these changes.');
+        if (inDialog) closeImportDialog();
+      }} />;
+  }
   const fileMapForm = <FileMapImportForm draft={mapDraft} onChange={setMapDraft} onCreate={addFileMap}
     busy={busy} inDialog={importKind === 'file-map'} />;
   const mermaidForm = <MermaidImportForm text={mermaidText} fileName={mermaidFileName} title={mermaidBoardTitle}
@@ -702,6 +723,8 @@ export default function WorkspacePilot({ onClose, initialWorkspace, initialMessa
         <button onClick={exportWorkspace} disabled={!workspace}>Export workspace</button>
         <button type="button" aria-haspopup="dialog" disabled={!workspace || busy}
           onClick={() => openImportDialog('file-map')}>Create code map from files</button>
+        {openMap && <button type="button" aria-haspopup="dialog" disabled={busy}
+          onClick={() => openImportDialog({ refreshBoardId: openMap.id })}>Refresh code map</button>}
         <button type="button" aria-haspopup="dialog" disabled={!workspace || busy}
           onClick={() => openImportDialog('mermaid')}>Import Mermaid diagram</button>
         <button onClick={exportMermaid} disabled={!board}>Export board as Mermaid</button><label className="import-button">Import workspace<input type="file" accept=".json,application/json" aria-label="Import workspace" onChange={importWorkspace} disabled={!snapshot || busy} /></label>
@@ -709,7 +732,7 @@ export default function WorkspacePilot({ onClose, initialWorkspace, initialMessa
       <button className="primary" onClick={save} disabled={!workspace || !snapshot || busy}>Save workspace</button>
     </div></header>
     <dialog ref={importDialog} className="board-action-dialog workspace-import-dialog"
-      aria-label={importKind === 'file-map' ? 'Create code map from files' : 'Import Mermaid diagram'}
+      aria-label={refreshBoardId !== null ? 'Refresh code map' : importKind === 'file-map' ? 'Create code map from files' : 'Import Mermaid diagram'}
       onCancel={event => { event.preventDefault(); closeImportDialog(); }}
       onClose={event => {
         if (importKind === 'file-map') setDirectMap(emptyFileMapDraft());
@@ -718,7 +741,12 @@ export default function WorkspacePilot({ onClose, initialWorkspace, initialMessa
         target?.focus({ preventScroll: true });
       }}>
       {importKind && <>
-        {importKind === 'file-map' ? fileMapForm : mermaidForm}
+        {importKind === 'file-map' && fileMapForm}
+        {importKind === 'mermaid' && mermaidForm}
+        {refreshBoardId !== null && openMap?.id === refreshBoardId && <>
+          <h2>Refresh code map</h2><p>{openMap.title}</p>
+          {refreshForm(true)}
+        </>}
         <div className="actions"><button type="button" onClick={() => closeImportDialog()}>Cancel</button></div>
       </>}
     </dialog>
@@ -819,10 +847,7 @@ export default function WorkspacePilot({ onClose, initialWorkspace, initialMessa
           <summary>File map</summary>
           {importKind !== 'file-map' && fileMapForm}
           </details>
-          {board && board.nodes.some(node => cardsById.get(node.cardId)?.data.kind === 'file') && <RefreshCodeMap
-            key={board.id} boardId={board.id} workspace={workspace} revision={editVersion.current}
-            isCurrent={revision => editVersion.current === revision && currentBoardId.current === board.id}
-            onApply={next => { changed(next); setMessage('Code map refreshed. Select Save workspace to keep these changes.'); }} />}
+          {refreshForm(false)}
           <details className="workspace-tool">
           <summary>Mermaid import</summary>
           {importKind !== 'mermaid' && mermaidForm}

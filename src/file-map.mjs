@@ -21,14 +21,17 @@ export function partitionSelectedFiles(files, excludeGenerated = true) {
   return { retained, ignored };
 }
 
+export function isValidFilePath(path) {
+  return typeof path === 'string' && path.length > 0 && path.length <= 512 &&
+    !/[\\\\\x00-\x1f\x7f]/.test(path) && !path.startsWith('/') &&
+    path.split('/').every(part => part !== '' && part !== '.' && part !== '..');
+}
+
 export function validateFilePaths(paths) {
   if (!Array.isArray(paths) || paths.length === 0 || paths.length > MAX_MAP_FILES) {
     throw new Error('Choose between 1 and 100 files.');
   }
-  const valid = paths.every(path => typeof path === 'string' && path.length > 0 && path.length <= 512 &&
-    !/[\\\\\x00-\x1f\x7f]/.test(path) && !path.startsWith('/') &&
-    path.split('/').every(part => part !== '' && part !== '.' && part !== '..'));
-  if (!valid) throw new Error('A selected file has an invalid or overly long path.');
+  if (!paths.every(isValidFilePath)) throw new Error('A selected file has an invalid or overly long path.');
   if (new Set(paths).size !== paths.length) throw new Error('Selected file paths must be unique. Choose a folder to retain paths.');
   return [...paths].sort((a, b) => a.localeCompare(b));
 }
