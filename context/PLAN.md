@@ -35,3 +35,15 @@ Each milestone requires observable acceptance criteria, relevant checks and an u
 11. Make diagram import available from Home and the board with Board tools closed. Reuse the existing Mermaid review and validation. Verify cancellation, keyboard focus, opening the imported board and explicit saving on desktop and narrow screens.
 12. Let a developer start a code map from Home or the open board’s Import / export menu. Review selected files and folders with paths only by default. Verify opt-in source handling, cancellation during a read, opening the new board and explicit saving.
 13. Give an open code-map board direct access to folder refresh. Use the existing file and dependency review with Board tools closed. Verify availability on older maps, cancellation of a pending review, selective application, and explicit saving.
+
+## Local prototype acceptance and next decision
+
+The 13 code-map priorities above are complete on `ritishsajja-nested-boards-and-notes`. The [December 4 handoff](STATUS.md) records the browser walkthrough, production checks and local preview verification.
+
+For milestone 7, use the daily task the owner wants to support to select the next feature.
+
+| Next use case | What works today | Decision before implementation |
+| --- | --- | --- |
+| Refresh the same repository throughout the day | The user reselects a folder and reviews changes before applying them. Source text is opt-in. | Is remembering a chosen folder on Windows important enough to add desktop filesystem access? Confirm how the user can revoke access. |
+| Use the map on a second device | Workspace JSON export and import transfers the full map manually. | Which devices need to sync, and what should happen when both have unsaved changes? |
+| Share an architecture diagram with a reviewer | Mermaid export carries component labels and relationships. | Does the reviewer need an interactive board link? Decide which notes, files and source text the owner may disclose, and how to revoke the link. |

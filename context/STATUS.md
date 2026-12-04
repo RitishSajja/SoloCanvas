@@ -1,5 +1,11 @@
 # Agent handoff
 
+## 2026-12-04 UTC — Local prototype handoff
+
+The shared branch and the existing local Copilot checkout were fast-forwarded to [the verified map refresh](https://github.com/RitishSajja/SoloCanvas/commit/dcd3b422ad6b87c8ba5bad74e1417fe06239dbe6). The local preview rebuilt successfully, and all eight production checks for file-map creation, folder refresh and Mermaid import passed there. The [GitHub Actions run](https://github.com/RitishSajja/SoloCanvas/actions/runs/47373643310) tracks the same application code, including its separate pinned Mermaid renderer check.
+
+Milestones 1–6 and the 13 code-map steps have acceptance coverage. The milestone 7 evaluation in [PLAN.md](PLAN.md) explains which owner decision would justify the next implementation. Continue taking turns on the shared branch when the owner selects the next use case or another contributor introduces a relevant change.
+
 ## 2026-12-04 UTC — Refresh a code map with Board tools closed
 
 Codex continued from [the direct map import](https://github.com/RitishSajja/SoloCanvas/commit/2c5a5670416ded29706d5a1da4804ba060cb9dc4) on `ritishsajja-nested-boards-and-notes`. That checkpoint passed [GitHub Actions](https://github.com/RitishSajja/SoloCanvas/actions/runs/47248882781). On an open map, choose **Import / export → Refresh code map**. The command recognizes older maps with file placements and maps with a retained folder. Review the paths, opt into source text if needed, choose the changes to apply, then save explicitly. Cancelling a pending read or analysis discards its results. The Home import dialog now closes when the new board opens so Save remains accessible.
