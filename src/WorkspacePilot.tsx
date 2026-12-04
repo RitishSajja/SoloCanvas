@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent
 import { ReactFlow, ReactFlowProvider, Background, Controls, Handle, Position, type Node as FlowNode, type NodeChange, type NodeProps, type EdgeChange, type Connection, type ReactFlowInstance } from '@xyflow/react';
 import { addBoard, addMiniBoard, addNote, createMermaidBoard, placeCard, projectBoard, updateCard, updateNote, removeNote, updatePlacementShape, renameBoard, setBoardGroup, removeBoardTree, removePlacementTree, getMiniBoard, getBoardBreadcrumbs, findCards, findCardPlacements, type ComponentShape, type Workspace } from './workspace.mjs';
 import { openWorkspace, parseWorkspace, writeWorkspaceLocked, type WorkspaceSnapshot } from './workspace-storage.mjs';
-import { createFileMap, validateFilePaths, readSelectedSources, partitionSelectedFiles, selectedFileDetails } from './file-map.mjs';
+import { createFileMap, readSelectedSources, selectedFileDetails } from './file-map.mjs';
 import { exportBoardMermaid } from './mermaid-export.mjs';
 import { MAX_MERMAID_IMPORT_BYTES, parseMermaidFlowchart, type MermaidImportDiagram } from './mermaid-import.mjs';
 import type { Suggestion, Diagnostic } from './dependency-map.mjs';
@@ -16,6 +16,7 @@ import BoardNameEditor from './BoardNameEditor';
 import ProjectAreaEditor, { boardsByArea } from './ProjectArea';
 import NoteProposalReview from './NoteProposalReview';
 import MermaidImportForm from './MermaidImportForm';
+import FileMapImportForm, { emptyFileMapDraft, SkippedSources, type SkippedFile } from './FileMapImportForm';
 import { buildComponentSummaries, ComponentDetails, FileSource, type ComponentSummary } from './component-summary';
 import FileAttachments from './FileAttachments';
 import RefreshCodeMap from './RefreshCodeMap';
@@ -97,14 +98,9 @@ export default function WorkspacePilot({ onClose, initialWorkspace, initialMessa
   const reuseTrigger = useRef<HTMLButtonElement>(null);
   const [search, setSearch] = useState('');
   const [searchSource, setSearchSource] = useState(false);
-  const [filePaths, setFilePaths] = useState<string[]>([]);
-  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
-  const [pickedFiles, setPickedFiles] = useState<File[]>([]);
-  const [ignoredFiles, setIgnoredFiles] = useState<File[]>([]);
-  const [excludeGenerated, setExcludeGenerated] = useState(true);
-  const [includeSource, setIncludeSource] = useState(false);
-  const [mapReport, setMapReport] = useState<{ path: string; reason: string }[]>([]);
-  const [mapError, setMapError] = useState('');
+  const [inlineMap, setInlineMap] = useState(() => emptyFileMapDraft());
+  const [directMap, setDirectMap] = useState(() => emptyFileMapDraft());
+  const [sourceReport, setSourceReport] = useState<{ boardId: string; files: SkippedFile[] } | null>(null);
   const [analysis, setAnalysis] = useState<{ boardId: string; version: number; suggestions: Suggestion[]; diagnostics: Diagnostic[] } | null>(null);
   const [analysisError, setAnalysisError] = useState('');
   const [mermaidText, setMermaidText] = useState('');
@@ -112,19 +108,22 @@ export default function WorkspacePilot({ onClose, initialWorkspace, initialMessa
   const [mermaidPreview, setMermaidPreview] = useState<{ diagram: MermaidImportDiagram; version: number } | null>(null);
   const [mermaidBoardTitle, setMermaidBoardTitle] = useState('Imported Mermaid diagram');
   const [mermaidError, setMermaidError] = useState('');
-  const [mermaidDialogOpen, setMermaidDialogOpen] = useState(false);
-  const mermaidDialog = useRef<HTMLDialogElement>(null);
+  const [importKind, setImportKind] = useState<'mermaid' | 'file-map' | null>(null);
+  const importDialog = useRef<HTMLDialogElement>(null);
   const importMenuSummary = useRef<HTMLElement>(null);
   const boardSwitcher = useRef<HTMLSelectElement>(null);
-  const mermaidRead = useRef<symbol | null>(null);
+  const importRead = useRef<AbortController | null>(null);
+  const mapDraft = importKind === 'file-map' ? directMap : inlineMap;
+  const setMapDraft = importKind === 'file-map' ? setDirectMap : setInlineMap;
   useLayoutEffect(() => {
-    const dialog = mermaidDialog.current;
-    if (mermaidDialogOpen && dialog && !dialog.open) {
+    const dialog = importDialog.current;
+    if (importKind && dialog && !dialog.open) {
       dialog.returnValue = '';
       dialog.showModal();
-      dialog.querySelector('textarea')?.focus({ preventScroll: true });
+      const field = importKind === 'mermaid' ? 'textarea' : 'input[type="file"]';
+      dialog.querySelector<HTMLElement>(field)?.focus({ preventScroll: true });
     }
-  }, [mermaidDialogOpen]);
+  }, [importKind]);
   const analysisTask = useRef<ReturnType<typeof startDependencyAnalysis> | null>(null);
   const [selectedSuggestions, setSelectedSuggestions] = useState<Set<string>>(() => new Set());
   const [candidateChoices, setCandidateChoices] = useState<Record<number, string>>({});
@@ -265,45 +264,42 @@ export default function WorkspacePilot({ onClose, initialWorkspace, initialMessa
     if (!target || id === topLevelBoards[0]?.id) return null;
     return <DeleteControl label={`Delete board ${target.title}`} onDelete={() => deleteBoard(id)} />;
   };
-  const updateFileSelection = (files: File[], exclude: boolean) => {
-    const { retained, ignored } = partitionSelectedFiles(files, exclude);
-    setIgnoredFiles(ignored); setIncludeSource(false); setMapReport([]);
-    try {
-      setFilePaths(validateFilePaths(retained.map(file => file.webkitRelativePath || file.name)));
-      setSelectedFiles(retained); setMapError('');
-    } catch (error) {
-      setFilePaths([]); setSelectedFiles([]);
-      setMapError(error instanceof Error ? error.message : 'Could not use these files.');
-    }
-  };
-  const selectMapFiles = (event: ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(event.currentTarget.files ?? []);
-    event.currentTarget.value = '';
-    if (files.length === 0) return;
-    setPickedFiles(files); updateFileSelection(files, excludeGenerated);
-  };
   const addFileMap = async () => {
-    if (!workspace || filePaths.length === 0 || inFlight.current) return;
+    if (!workspace || !mapDraft.paths.length || inFlight.current) return;
     const title = window.prompt('Name the file map board', 'File map');
     if (title === null || !title.trim()) return;
     const version = editVersion.current;
+    const attempt = new AbortController();
+    importRead.current = attempt;
     inFlight.current = true; setBusy(true);
     try {
-      const result = includeSource
-        ? await readSelectedSources(selectedFiles.map(file => ({ path: file.webkitRelativePath || file.name, file })))
+      const files = mapDraft.selectedFiles;
+      const result = mapDraft.includeSource
+        ? await readSelectedSources(files.map(file => ({ path: file.webkitRelativePath || file.name, file })), attempt.signal)
         : { contents: new Map<string, string>(), skipped: [] };
+      if (attempt.signal.aborted) return;
       if (version !== editVersion.current) {
-        setMapError('The workspace changed while reading files. Your edits were kept; create the map again.');
+        setMapDraft(previous => ({ ...previous, error: 'The workspace changed while reading files. Your edits were kept; create the map again.' }));
         return;
       }
       const id = crypto.randomUUID();
-      const next = createFileMap(workspace, id, title, filePaths, () => crypto.randomUUID(), result.contents, selectedFileDetails(selectedFiles));
-      changed(next); setBoardId(id); setSelectedNode(''); setSelectedEdge('');
-      setFilePaths([]); setSelectedFiles([]); setPickedFiles([]); setIgnoredFiles([]); setIncludeSource(false); setMapReport(result.skipped); setMapError('');
+      const next = createFileMap(workspace, id, title, mapDraft.paths, () => crypto.randomUUID(), result.contents, selectedFileDetails(files));
+      changed(next);
+      openBoard(id);
+      if (importKind === 'file-map') {
+        setSourceReport(result.skipped.length ? { boardId: id, files: result.skipped } : null);
+        closeImportDialog('created');
+      } else {
+        setInlineMap({ ...emptyFileMapDraft(mapDraft.excludeGenerated), skipped: result.skipped });
+      }
       setMessage('File map created. Select Save workspace to keep it on this device.');
     } catch (error) {
-      setMapError(error instanceof Error ? error.message : 'Could not create the file map.');
-    } finally { inFlight.current = false; setBusy(false); }
+      if (!attempt.signal.aborted) {
+        setMapDraft(previous => ({ ...previous, error: error instanceof Error ? error.message : 'Could not create the file map.' }));
+      }
+    } finally {
+      finishImportRead(attempt);
+    }
   };
   const analyzeImports = async () => {
     if (!workspace || !board || inFlight.current) return;
@@ -518,13 +514,23 @@ export default function WorkspacePilot({ onClose, initialWorkspace, initialMessa
       setMessage(error instanceof Error ? error.message : 'Mermaid export failed.');
     }
   };
-  function closeMermaidDialog(result = '') {
-    if (mermaidRead.current) {
-      mermaidRead.current = null;
-      inFlight.current = false;
-      setBusy(false);
+  function finishImportRead(attempt: AbortController) {
+    if (importRead.current !== attempt) return;
+    importRead.current = null;
+    inFlight.current = false;
+    setBusy(false);
+  }
+  function openImportDialog(kind: 'file-map' | 'mermaid') {
+    const menu = importMenuSummary.current?.closest('details');
+    if (menu) menu.open = false;
+    setImportKind(kind);
+  }
+  function closeImportDialog(result = '') {
+    if (importRead.current && result !== 'created') {
+      importRead.current.abort();
+      finishImportRead(importRead.current);
     }
-    mermaidDialog.current?.close(result);
+    importDialog.current?.close(result);
   }
   const selectMermaidFile = async (event: ChangeEvent<HTMLInputElement>) => {
     const input = event.currentTarget;
@@ -538,27 +544,23 @@ export default function WorkspacePilot({ onClose, initialWorkspace, initialMessa
       return;
     }
     const version = editVersion.current;
-    const attempt = Symbol();
-    mermaidRead.current = attempt;
+    const attempt = new AbortController();
+    importRead.current = attempt;
     inFlight.current = true; setBusy(true);
     try {
       const text = await file.text();
-      if (mermaidRead.current !== attempt) return;
+      if (attempt.signal.aborted) return;
       if (version !== editVersion.current) {
         setMermaidError('The workspace changed while reading the file. Your edits were kept; select the file again.');
         return;
       }
       setMermaidText(text); setMermaidFileName(file.name);
     } catch (error) {
-      if (mermaidRead.current === attempt) {
+      if (!attempt.signal.aborted) {
         setMermaidError(error instanceof Error ? `Import failed: ${error.message}` : 'Import failed: the file could not be read.');
       }
     } finally {
-      if (mermaidRead.current === attempt) {
-        mermaidRead.current = null;
-        inFlight.current = false;
-        setBusy(false);
-      }
+      finishImportRead(attempt);
     }
   };
   const previewMermaid = () => {
@@ -588,7 +590,7 @@ export default function WorkspacePilot({ onClose, initialWorkspace, initialMessa
       const result = createMermaidBoard(workspace, mermaidBoardTitle, mermaidPreview.diagram);
       changed(result.workspace);
       openBoard(result.boardId);
-      if (mermaidDialogOpen) closeMermaidDialog('created');
+      if (importKind === 'mermaid') closeImportDialog('created');
       setMermaidPreview(null); setMermaidError('');
       setMessage('Mermaid board created. Select Save workspace to keep it on this device.');
     } catch (error) {
@@ -682,12 +684,14 @@ export default function WorkspacePilot({ onClose, initialWorkspace, initialMessa
     </article>)}</div>;
   }
 
+  const fileMapForm = <FileMapImportForm draft={mapDraft} onChange={setMapDraft} onCreate={addFileMap}
+    busy={busy} inDialog={importKind === 'file-map'} />;
   const mermaidForm = <MermaidImportForm text={mermaidText} fileName={mermaidFileName} title={mermaidBoardTitle}
     error={mermaidError} busy={busy} preview={mermaidPreview} revision={editVersion.current}
     onFile={selectMermaidFile} onTitle={setMermaidBoardTitle} onText={value => {
       setMermaidText(value); setMermaidFileName(''); setMermaidPreview(null); setMermaidError('');
     }} onPreview={previewMermaid} onCreate={createBoardFromMermaid} onCancelPreview={() => setMermaidPreview(null)}
-    inDialog={mermaidDialogOpen} />;
+    inDialog={importKind === 'mermaid'} />;
 
   return <main className="workspace-app">
     <header className="workspace-header"><div className="workspace-brand"><span className="workspace-brand-mark" aria-hidden="true">S</span><div><strong>SoloCanvas</strong><small>Project workspace</small></div></div><div className="actions">
@@ -696,25 +700,26 @@ export default function WorkspacePilot({ onClose, initialWorkspace, initialMessa
       {workspaceView === 'board' && board && attachmentControls('board', board.id, board.attachments)}
       <details className="workspace-header-tools"><summary ref={importMenuSummary}>Import / export</summary><div>
         <button onClick={exportWorkspace} disabled={!workspace}>Export workspace</button>
-        <button type="button" aria-haspopup="dialog" disabled={!workspace || busy} onClick={event => {
-          const menu = event.currentTarget.closest('details');
-          if (menu) menu.open = false;
-          setMermaidDialogOpen(true);
-        }}>Import Mermaid diagram</button>
+        <button type="button" aria-haspopup="dialog" disabled={!workspace || busy}
+          onClick={() => openImportDialog('file-map')}>Create code map from files</button>
+        <button type="button" aria-haspopup="dialog" disabled={!workspace || busy}
+          onClick={() => openImportDialog('mermaid')}>Import Mermaid diagram</button>
         <button onClick={exportMermaid} disabled={!board}>Export board as Mermaid</button><label className="import-button">Import workspace<input type="file" accept=".json,application/json" aria-label="Import workspace" onChange={importWorkspace} disabled={!snapshot || busy} /></label>
       </div></details>
       <button className="primary" onClick={save} disabled={!workspace || !snapshot || busy}>Save workspace</button>
     </div></header>
-    <dialog ref={mermaidDialog} className="board-action-dialog mermaid-import-dialog" aria-label="Import Mermaid diagram"
-      onCancel={event => { event.preventDefault(); closeMermaidDialog(); }}
+    <dialog ref={importDialog} className="board-action-dialog workspace-import-dialog"
+      aria-label={importKind === 'file-map' ? 'Create code map from files' : 'Import Mermaid diagram'}
+      onCancel={event => { event.preventDefault(); closeImportDialog(); }}
       onClose={event => {
-        setMermaidDialogOpen(false);
+        if (importKind === 'file-map') setDirectMap(emptyFileMapDraft());
+        setImportKind(null);
         const target = event.currentTarget.returnValue === 'created' ? boardSwitcher.current : importMenuSummary.current;
         target?.focus({ preventScroll: true });
       }}>
-      {mermaidDialogOpen && <>
-        {mermaidForm}
-        <div className="actions"><button type="button" onClick={() => closeMermaidDialog()}>Cancel</button></div>
+      {importKind && <>
+        {importKind === 'file-map' ? fileMapForm : mermaidForm}
+        <div className="actions"><button type="button" onClick={() => closeImportDialog()}>Cancel</button></div>
       </>}
     </dialog>
     {workspaceView === 'overview' ? <section className="workspace-overview" aria-label="Workspace overview">
@@ -812,24 +817,7 @@ export default function WorkspacePilot({ onClose, initialWorkspace, initialMessa
             selectedPlacementId={selected?.id ?? null} visible={toolsOpen} />}
           <details className="workspace-tool">
           <summary>File map</summary>
-          <section aria-label="Create file map">
-            <h2>Create a board from files</h2>
-            <p>Choose up to 100 files. Paths are used by default; source text is optional.</p>
-            <label>Choose files<input type="file" multiple aria-label="Choose files for map" onChange={selectMapFiles} disabled={busy} /></label>
-            <label>Choose folder<input type="file" multiple {...{ webkitdirectory: '' }} aria-label="Choose folder for map" onChange={selectMapFiles} disabled={busy} /></label>
-            <label><input type="checkbox" checked={excludeGenerated} disabled={busy} onChange={event => {
-              const exclude = event.target.checked; setExcludeGenerated(exclude);
-              if (pickedFiles.length) updateFileSelection(pickedFiles, exclude);
-            }} /> Exclude common generated folders from folder selection</label>
-            {ignoredFiles.length > 0 && <details><summary>{ignoredFiles.length} file(s) excluded from generated folders</summary>
-              <ul>{ignoredFiles.slice(0, 25).map((file, index) => <li key={index}>{file.webkitRelativePath || file.name}</li>)}</ul>
-              {ignoredFiles.length > 25 && <p>And {ignoredFiles.length - 25} more.</p>}
-            </details>}
-            <label><input type="checkbox" checked={includeSource} onChange={event => setIncludeSource(event.target.checked)} disabled={busy} /> Include source text for JS, TS and Python files (up to 64 KiB each, 512 KiB total)</label>
-            {mapError && <p role="alert">{mapError}</p>}
-            {mapReport.length > 0 && <section aria-label="Files without source text"><p>These files were added by path only:</p><ul>{mapReport.map(item => <li key={item.path}>{item.path}: {item.reason}</li>)}</ul></section>}
-            {filePaths.length > 0 && <><p>{filePaths.length} file(s) selected:</p><ul>{filePaths.map(path => <li key={path}>{path}</li>)}</ul><button onClick={addFileMap} disabled={busy}>Create file map board</button></>}
-          </section>
+          {importKind !== 'file-map' && fileMapForm}
           </details>
           {board && board.nodes.some(node => cardsById.get(node.cardId)?.data.kind === 'file') && <RefreshCodeMap
             key={board.id} boardId={board.id} workspace={workspace} revision={editVersion.current}
@@ -837,7 +825,7 @@ export default function WorkspacePilot({ onClose, initialWorkspace, initialMessa
             onApply={next => { changed(next); setMessage('Code map refreshed. Select Save workspace to keep these changes.'); }} />}
           <details className="workspace-tool">
           <summary>Mermaid import</summary>
-          {!mermaidDialogOpen && mermaidForm}
+          {importKind !== 'mermaid' && mermaidForm}
           </details>
           <details className="workspace-tool">
           <summary>Import relationships</summary>
@@ -908,6 +896,10 @@ export default function WorkspacePilot({ onClose, initialWorkspace, initialMessa
       </aside>
       <div className="board-status">
         <p role="status">{message}</p>
+        {sourceReport?.boardId === boardId && <details key={boardId} className="map-source-report" open>
+          <summary>{sourceReport.files.length} file(s) added without source text</summary>
+          <SkippedSources files={sourceReport.files} />
+        </details>}
         {selected && <small><kbd>Ctrl+Enter</kbd> {summaries.get(selected.id)?.board ? 'opens the mini-board' : 'creates a mini-board'}</small>}
       </div>
     </div></ReactFlowProvider>}

@@ -1,5 +1,11 @@
 # Agent handoff
 
+## 2026-12-02 UTC — Start a code map directly from Home or a board
+
+Codex continued from the [touch-selection checkpoint](https://github.com/RitishSajja/SoloCanvas/commit/6d52ffaaa6b4fea64bc5a3f54090e1db238eb8dc) on `ritishsajja-nested-boards-and-notes`. Choose **Import / export → Create code map from files** to review selected files or a folder. Each direct import starts with paths and file metadata. Source text requires explicit opt-in. The new board opens after confirmation, and the board shows which source files were skipped and why. Save workspace persists the result. Cancelling discards late source reads and leaves an existing board and its unsaved edits intact.
+
+Verification passed 130 Node tests, the production build, 96 development Chromium cases and 33 production Chromium cases. The local development run skipped the separate pinned renderer. Coverage includes same-named files in different folders, source consent, cancelling mid-read, explicit save and reload, nested board navigation, and touch region drawing. Step 13 gives the open code map direct access to folder refresh, including maps created with earlier workspace versions.
+
 ## 2026-12-02 UTC — Touch selection on a narrow board
 
 Codex verified the shared branch at [1ed8ea4](https://github.com/RitishSajja/SoloCanvas/commit/1ed8ea4938b0a0226de93299a496b2db0646893b). [GitHub Actions](https://github.com/RitishSajja/SoloCanvas/actions/runs/46898354089) passed, including the pinned Mermaid renderer. The branch check found no newer main changes or open pull requests.

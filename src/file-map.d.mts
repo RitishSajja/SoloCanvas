@@ -7,5 +7,5 @@ export function selectedFileDetails(files: File[]): Map<string, FileDetails>;
 export function createFileMap(workspace: Workspace, boardId: string, title: string, paths: string[], makeId: () => string, contents?: Map<string, string>, details?: Map<string, FileDetails>): Workspace;
 export const MAX_SOURCE_FILE_BYTES: number;
 export const MAX_SOURCE_TOTAL_BYTES: number;
-export function readSelectedSources(entries: { path: string; file: File }[]): Promise<{ contents: Map<string, string>; skipped: { path: string; reason: string }[] }>;
+export function readSelectedSources(entries: { path: string; file: File }[], signal?: AbortSignal): Promise<{ contents: Map<string, string>; skipped: { path: string; reason: string }[] }>;
 export function partitionSelectedFiles(files: File[], excludeGenerated?: boolean): { retained: File[]; ignored: File[] };

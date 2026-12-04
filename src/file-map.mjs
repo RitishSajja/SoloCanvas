@@ -73,7 +73,8 @@ const sourceExtension = /\.(?:js|jsx|mjs|cjs|ts|tsx|py)$/i;
 
 // Call only after the user opts in. Unsupported, too-large and invalid files are
 // reported, not executed, parsed as markup, or read from paths on the host.
-export async function readSelectedSources(entries) {
+export async function readSelectedSources(entries, signal) {
+  signal?.throwIfAborted();
   validateFilePaths(entries.map(entry => entry.path));
   const contents = new Map();
   const skipped = [];
@@ -86,12 +87,14 @@ export async function readSelectedSources(entries) {
     if (total + file.size > MAX_SOURCE_TOTAL_BYTES) { skipped.push({ path, reason: 'total exceeds 512 KiB' }); continue; }
     try {
       const data = await file.arrayBuffer();
+      signal?.throwIfAborted();
       if (data.byteLength !== file.size || data.byteLength > MAX_SOURCE_FILE_BYTES) throw new Error('size changed');
       const text = new TextDecoder('utf-8', { fatal: true }).decode(data);
       if (text.includes('\0')) throw new Error('binary data');
       contents.set(path, text);
       total += data.byteLength;
     } catch {
+      signal?.throwIfAborted();
       skipped.push({ path, reason: 'unreadable or invalid UTF-8 text' });
     }
   }

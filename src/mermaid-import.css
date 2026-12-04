@@ -1,10 +1,24 @@
-.mermaid-import-dialog {
+.workspace-import-dialog {
   width: min(36rem, calc(100% - 2rem));
   max-height: calc(100dvh - 2rem);
   overflow: auto;
   overflow-wrap: anywhere;
 }
-.mermaid-import-dialog section > * + * { margin-top: .8rem; }
-.mermaid-import-dialog label { min-width: 0; }
-.mermaid-import-dialog textarea { font-family: monospace; }
-.mermaid-import-dialog .actions { margin-top: 1rem; }
+.workspace-import-dialog section > * + * { margin-top: .8rem; }
+.workspace-import-dialog label { min-width: 0; }
+.workspace-import-dialog textarea { font-family: monospace; }
+.workspace-import-dialog .actions { margin-top: 1rem; }
+.workspace-import-dialog label:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: baseline;
+  gap: .5rem;
+}
+.workspace-import-dialog input[type="checkbox"] { width: auto; min-height: 0; }
+.map-source-report {
+  flex-basis: 100%;
+  max-height: min(18vh, 9rem);
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.map-source-report summary { cursor: pointer; }
+.map-source-report ul { margin: .25rem 0; }

@@ -51,6 +51,27 @@ test('source reading is bounded and reports unsupported, invalid or oversized fi
  assert.throws(() => createFileMap(initial, 'map', 'Map', ['a'], () => 'x', new Map([['other', 'text']])));
 });
 
+test('cancelling source import stops before the next selected file is read', async () => {
+  const controller = new AbortController();
+  const reads = [];
+  const entries = ['first.ts', 'second.ts'].map(path => ({
+    path,
+    file: {
+      size: 1,
+      async arrayBuffer() {
+        reads.push(path);
+        controller.abort();
+        return Uint8Array.of(65).buffer;
+      },
+    },
+  }));
+
+  await assert.rejects(readSelectedSources(entries, controller.signal), { name: 'AbortError' });
+  assert.deepEqual(reads, ['first.ts']);
+  await assert.rejects(readSelectedSources(entries, controller.signal), { name: 'AbortError' });
+  assert.deepEqual(reads, ['first.ts']);
+});
+
 test('total imported source has a strict byte limit', async () => {
  const bytes = new Uint8Array(MAX_SOURCE_FILE_BYTES).fill(65);
  let reads = 0;
